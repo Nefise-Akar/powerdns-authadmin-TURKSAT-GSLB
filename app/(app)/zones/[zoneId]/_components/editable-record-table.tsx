@@ -236,6 +236,28 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
   const rows = useMemo(() => flattenRrsetsToRows(nonSoa, props.zoneName), [nonSoa, props.zoneName]);
 
+  // Record-type filter. A type that disappears (its last record deleted)
+  // falls back to showing everything rather than an empty table.
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const typeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      for (const type of filterTypesOf(row, props.gslb)) {
+        counts.set(type, (counts.get(type) ?? 0) + 1);
+      }
+    }
+    return [...counts].sort(([a], [b]) => compareTypes(a, b));
+  }, [rows, props.gslb]);
+  const activeType =
+    typeFilter !== null && typeCounts.some(([type]) => type === typeFilter) ? typeFilter : null;
+  const shownRows = useMemo(
+    () =>
+      activeType === null
+        ? rows
+        : rows.filter((row) => filterTypesOf(row, props.gslb).includes(activeType)),
+    [rows, activeType, props.gslb],
+  );
+
   // Reverse-DNS cross-links for the Value column: PTR state on A/AAAA rows of
   // a forward zone, forward names on PTR rows of a reverse zone. Only fetched
   // when a row could carry a chip, so a zone of pure MX/TXT never triggers the
@@ -421,8 +443,8 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
   // reloaded), drop the strip rather than keep a draft nothing anchors to.
   useEffect(() => {
     if (!inline) return;
-    if (!rows.some((r) => rowKey(r) === rowKey(inline.row))) setInline(null);
-  }, [rows, inline]);
+    if (!shownRows.some((r) => rowKey(r) === rowKey(inline.row))) setInline(null);
+  }, [shownRows, inline]);
 
   // Page-level shortcut: "n" opens Add record. Stays out of the way while
   // typing and while any dialog is open.
@@ -1066,12 +1088,24 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        {typeCounts.length > 1 ? (
+          <SelectMenu
+            value={activeType ?? ""}
+            options={[
+              { value: "", label: `All types (${rows.length})` },
+              ...typeCounts.map(([type, count]) => ({ value: type, label: `${type} (${count})` })),
+            ]}
+            onChange={(next) => setTypeFilter(next === "" ? null : next)}
+            ariaLabel="Filter by record type"
+            className="w-44"
+          />
+        ) : null}
         {props.canCreate ? (
           <button
             type="button"
             onClick={openCreate}
-            className={createCtaClass}
+            className={`${createCtaClass} ml-auto`}
             aria-keyshortcuts="n"
             title="Add record (N)"
           >
@@ -1083,7 +1117,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
       <DataTable
         columns={columns}
-        data={rows}
+        data={shownRows}
         searchPlaceholder="Search records"
         searchShortcut
         noDataMessage="No records on this zone yet."
@@ -1740,6 +1774,19 @@ function ValidationIssues({ result }: { result: RRValidationResult | null }) {
 // =============================================================================
 // RRset ↔ row conversion
 // =============================================================================
+
+/**
+ * Types a row answers to in the type filter: its own, plus A / AAAA for a
+ * GSLB-managed name - stored as a CNAME into the GSLB subzone, but it serves
+ * addresses, and that's what an operator filtering for A expects to find.
+ */
+function filterTypesOf(row: RecordRow, gslb: GslbTableContext | null | undefined): string[] {
+  const managed = row.type === "CNAME" ? gslb?.records[row.name] : undefined;
+  if (managed?.kind !== "address") return [row.type];
+  const types = new Set([row.type]);
+  for (const member of managed.members) types.add(member.content.includes(":") ? "AAAA" : "A");
+  return [...types];
+}
 
 function flattenRrsetsToRows(rrsets: RRsetView[], zoneName: string): RecordRow[] {
   const rows: RecordRow[] = [];

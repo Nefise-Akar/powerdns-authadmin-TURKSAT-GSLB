@@ -42,6 +42,7 @@ import {
   horizonKey,
   type ZoneHorizonIndex,
 } from "@/lib/db/repositories/zone-horizons";
+import { loadZoneFavoriteKeys } from "@/lib/db/repositories/zone-favorites";
 import { defaultZoneHorizonForName } from "@/lib/dns/zone-horizon";
 import { dedupeZonesByIdentity } from "@/lib/dns/zone-dedupe";
 import { isReadOnlyZoneKind } from "@/lib/pdns/writable-kind";
@@ -114,9 +115,10 @@ export default async function ZonesPage() {
   // single indexed read beats a lookup per row.
   // GSLB health per zone (ADR-0024 §8) - null when no GSLB backend is enabled,
   // which also hides the column. Bounded by a short, cached PowerGSLB read.
-  const [horizonIndex, gslbIndex] = await Promise.all([
+  const [horizonIndex, gslbIndex, favoriteKeys] = await Promise.all([
     loadZoneHorizonIndex(),
     loadZoneGslbHealthIndex(),
+    loadZoneFavoriteKeys(auth.user.id),
   ]);
 
   // Backend rows by id, so a derived secondary can inherit its primary's
@@ -129,7 +131,7 @@ export default async function ZonesPage() {
 
   // Build the amalgamated list from the broker store - no PDNS calls here.
   const fetched = await Promise.all(
-    backends.map((b) => rowsFromBackend(b, horizonIndex, gslbIndex)),
+    backends.map((b) => rowsFromBackend(b, horizonIndex, gslbIndex, favoriteKeys)),
   );
 
   const errors: Array<{ backendName: string; message: string }> = [];
@@ -169,7 +171,7 @@ export default async function ZonesPage() {
   // everything else below. Display-only; writes to a secondary are blocked
   // server-side.
   for (const s of readOnlySecondaries) {
-    const r = readOnlySecondaryRows(s, horizonIndex, backendServersById);
+    const r = readOnlySecondaryRows(s, horizonIndex, backendServersById, favoriteKeys);
     if (r.error) {
       errors.push({ backendName: r.label, message: r.error });
       continue;
@@ -371,6 +373,7 @@ async function rowsFromBackend(
   backend: SelectableBackend,
   horizonIndex: ZoneHorizonIndex,
   gslbIndex: ReadonlyMap<string, ZoneGslbHealth> | null,
+  favoriteKeys: ReadonlySet<string>,
 ): Promise<FetchResult> {
   const label = backend.kind === "cluster" ? backend.cluster.name : backend.server.name;
 
@@ -437,6 +440,7 @@ async function rowsFromBackend(
       horizonFrom(horizonIndex, horizonScope, z.name),
     ),
     gslb: gslbIndex?.get(horizonKey(horizonScope, z.name)) ?? null,
+    favorite: favoriteKeys.has(horizonKey(horizonScope, z.name)),
   }));
   return { label, lastEditServerSlug, rows, error: null };
 }
@@ -453,6 +457,7 @@ function readOnlySecondaryRows(
   secondary: PdnsServer,
   horizonIndex: ZoneHorizonIndex,
   backendServersById: ReadonlyMap<string, PdnsServer>,
+  favoriteKeys: ReadonlySet<string>,
 ): {
   label: string;
   rows: ZoneRow[];
@@ -496,6 +501,7 @@ function readOnlySecondaryRows(
       syncStates: [],
       syncWorst: null,
       readOnly: isReadOnlyZoneKind(z.kind),
+      favorite: favoriteKeys.has(horizonKey({ serverId: secondary.id }, z.name)),
     });
   }
   return { label, rows, error: null };

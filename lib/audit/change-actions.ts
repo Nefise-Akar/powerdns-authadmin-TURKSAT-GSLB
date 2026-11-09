@@ -163,6 +163,8 @@ export const NOT_CHANGES: readonly string[] = [
   "zone.notify",
   "tsig.reveal",
   "tsig.manual-reveal",
+  // Starring a zone is a personal list preference, not a change to the zone.
+  "zone.favorite.update",
   // A PowerGSLB connection probe changes nothing.
   "gslb.backend.test",
   "oidc.provider.tested",

@@ -11,12 +11,14 @@
  */
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
-import { Lock, Unlock } from "lucide-react";
+import { Lock, Star, Unlock } from "lucide-react";
 import { CountBadge } from "@/components/ui/badge";
 import { gslbZoneChipLabel } from "@/lib/gslb/model";
 import { DataTable } from "@/components/ui/data-table";
+import { useDialog } from "@/components/ui/dialog";
+import { mutate } from "@/lib/client/api-fetch";
 import { tabClass, tabStripClass } from "@/components/ui/tabs";
 import { SyncIndicator } from "@/components/ui/sync-indicator";
 import { freshnessOf, freshnessOfDay } from "@/lib/freshness";
@@ -125,6 +127,8 @@ export interface ZoneRow {
   readOnly?: boolean;
   /** GSLB health (ADR-0024 §8). Null/absent: no GSLB records in this zone. */
   gslb?: { total: number; down: number; serversDown: number; unavailable: boolean } | null;
+  /** Starred by the signed-in user; starred zones list first. */
+  favorite?: boolean;
 }
 
 interface ZonesTableProps {
@@ -153,7 +157,39 @@ function zoneHref(row: ZoneRow): string {
     : `/zones/${encodeURIComponent(row.id)}?server=${encodeURIComponent(row.backend.serverSlug)}`;
 }
 
+/** Identity of a zone row for the star overrides: backend + zone. */
+function starKey(row: ZoneRow): string {
+  return `${row.backend.kind}:${row.backend.clusterSlug ?? row.backend.serverSlug}:${row.id}`;
+}
+
+const isStarred = (row: ZoneRow): boolean => row.favorite === true;
+
 export function ZonesTable({ zones, showLastEdit, showSync, showGslb = false }: ZonesTableProps) {
+  const { toast } = useDialog();
+  // Stars toggled in this session, applied over the server-rendered flags so
+  // the row moves at once; a failed save reverts it.
+  const [starOverrides, setStarOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const setStar = useCallback((key: string, favorite: boolean) => {
+    setStarOverrides((prev) => new Map(prev).set(key, favorite));
+  }, []);
+  const toggleStar = useCallback(
+    async (row: ZoneRow) => {
+      const key = starKey(row);
+      const favorite = !isStarred(row);
+      setStar(key, favorite);
+      const result = await mutate(`/api/admin/pdns/zones/${encodeURIComponent(row.id)}/favorite`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ serverSlug: row.backend.serverSlug, favorite }),
+      });
+      if (!result.ok) {
+        setStar(key, !favorite);
+        toast({ kind: "error", title: "Couldn't update the star", description: result.error });
+      }
+    },
+    [setStar, toast],
+  );
+
   const columns = useMemo<Array<ColumnDef<ZoneRow, unknown>>>(() => {
     const cols: Array<ColumnDef<ZoneRow, unknown>> = [
       {
@@ -162,13 +198,16 @@ export function ZonesTable({ zones, showLastEdit, showSync, showGslb = false }: 
         cell: (ctx) => {
           const row = ctx.row.original;
           return (
-            <Link
-              href={zoneHref(row)}
-              prefetch={false}
-              className="text-primary hover:text-primary-hover font-medium hover:underline"
-            >
-              {displayZoneName(ctx.getValue<string>())}
-            </Link>
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <StarButton row={row} onToggle={toggleStar} />
+              <Link
+                href={zoneHref(row)}
+                prefetch={false}
+                className="text-primary hover:text-primary-hover font-medium hover:underline"
+              >
+                {displayZoneName(ctx.getValue<string>())}
+              </Link>
+            </span>
           );
         },
       },
@@ -277,7 +316,18 @@ export function ZonesTable({ zones, showLastEdit, showSync, showGslb = false }: 
     }
 
     return cols;
-  }, [showLastEdit, showSync, showGslb]);
+  }, [showLastEdit, showSync, showGslb, toggleStar]);
+
+  const starredZones = useMemo(
+    () =>
+      starOverrides.size === 0
+        ? zones
+        : zones.map((z) => {
+            const override = starOverrides.get(starKey(z));
+            return override === undefined ? z : { ...z, favorite: override };
+          }),
+    [zones, starOverrides],
+  );
 
   // Forward / Reverse / All segmented filter above the table. Persisted to
   // localStorage so the choice sticks across navigations (same pattern as
@@ -328,27 +378,27 @@ export function ZonesTable({ zones, showLastEdit, showSync, showGslb = false }: 
     let forward = 0;
     let reverse = 0;
     let internal = 0;
-    for (const z of zones) {
+    for (const z of starredZones) {
       if (isReverseZone(z.name)) reverse++;
       else forward++;
       if (z.horizon === "internal") internal++;
     }
     return {
-      all: zones.length,
+      all: starredZones.length,
       forward,
       reverse,
       internal,
-      public: zones.length - internal,
+      public: starredZones.length - internal,
     };
-  }, [zones]);
+  }, [starredZones]);
 
   const filtered = useMemo(() => {
-    return zones.filter((z) => {
+    return starredZones.filter((z) => {
       if (scope !== "all" && isReverseZone(z.name) !== (scope === "reverse")) return false;
       if (horizon !== "all" && z.horizon !== horizon) return false;
       return true;
     });
-  }, [zones, scope, horizon]);
+  }, [starredZones, scope, horizon]);
 
   return (
     <div className="space-y-3">
@@ -383,10 +433,38 @@ export function ZonesTable({ zones, showLastEdit, showSync, showGslb = false }: 
           pageSizeParam="pageSize"
           stateKey="zones"
           rowHref={zoneHref}
+          pinFirst={isStarred}
           noDataMessage={emptyMessage(scope, horizon)}
         />
       </div>
     </div>
+  );
+}
+
+function StarButton({
+  row,
+  onToggle,
+}: {
+  row: ZoneRow;
+  onToggle: (row: ZoneRow) => Promise<void>;
+}) {
+  const starred = isStarred(row);
+  const name = displayZoneName(row.name);
+  return (
+    <button
+      type="button"
+      aria-pressed={starred}
+      aria-label={starred ? `Unstar ${name}` : `Star ${name}`}
+      title={starred ? "Starred - listed first. Click to unstar." : "Star to list first"}
+      onClick={() => void onToggle(row)}
+      className="text-muted-foreground hover:text-foreground focus-visible:shadow-focus-ring inline-flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:outline-hidden"
+    >
+      <Star
+        aria-hidden
+        className={`size-4 ${starred ? "text-warning fill-current" : ""}`}
+        strokeWidth={1.75}
+      />
+    </button>
   );
 }
 

@@ -113,6 +113,13 @@
       "when": 1792343866676,
       "tag": "0015_remove_gslb_pools",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1794203499182,
+      "tag": "0016_zone_favorites",
+      "breakpoints": true
     }
   ]
 }

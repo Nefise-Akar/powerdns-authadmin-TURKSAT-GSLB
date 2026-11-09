@@ -533,8 +533,14 @@ the audit trail behave identically whichever door the user came through.
 - **One row per zone identity** - `(horizon, name)`, see § 4.1.1. The same zone reached from a
   primary and its mirrors collapses to one row, resolved to the backend that owns it; anything
   genuinely collapsed is summarized in the "duplicate zones hidden" notice.
+- **Starred zones.** The star next to a zone name pins it to the top of the list for the
+  signed-in user, under any sort. Stars are personal and stored server-side (`zone_favorites`,
+  per user and per backend - the cluster for a cluster zone), so they follow the user across
+  browsers; starring needs only `zone.read` on the zone and is audited as
+  `zone.favorite.update` under the user, not in the zone's history.
 - **Where.** `app/(app)/zones/page.tsx`, `app/(app)/zones/_components/zones-table.tsx`,
-  `lib/dns/zone-dedupe.ts`.
+  `lib/dns/zone-dedupe.ts`, `lib/db/repositories/zone-favorites.ts`,
+  `app/api/admin/pdns/zones/[zoneId]/favorite/route.ts`.
 
 ### 4.1.1 Split-horizon zones (public / internal)
 
@@ -577,6 +583,9 @@ the audit trail behave identically whichever door the user came through.
   The per-zone value lives in PowerDNS metadata, so it's set from the zone's Metadata tab
   (`metadata.write`, audited) or seeded on new zones by a template's metadata bag
   (`lib/dns/default-ttl.ts`).
+- **Type filter.** A dropdown above the records (All types, NS, A, CNAME, … with counts, built
+  from the zone's own records) shows one record type at a time. A GSLB-managed name is a CNAME in PowerDNS but serves addresses, so it is
+  listed under A / AAAA as well as CNAME.
 - **Where.** `app/(app)/zones/[zoneId]/_components/editable-record-table.tsx`,
   `app/api/admin/pdns/zones/[zoneId]/rrsets/route.ts`.
 - **How.** Per-RR-type validators live in `lib/validators/rr-types/` and run on every change

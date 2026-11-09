@@ -80,6 +80,10 @@ function writeMigrationSubset(dir: string, keep: (tag: string, idx: number) => b
 
 const UPSTREAM_0008 = "0008_monitor_accept_single_ns";
 const isForkGslb = (idx: number) => idx >= 9 && idx <= 15;
+// The ledgers below are databases as they stood at the 1.11.0 merge; later
+// migrations aren't in them and are applied on top like any new migration.
+const atMerge = (idx: number) => idx <= 15;
+const AFTER_MERGE = ["0016_zone_favorites"];
 
 function columns(handle: Database.Database, table: string): string[] {
   return (handle.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
@@ -248,9 +252,12 @@ describe("migrateSqliteDatabase - upstream 0008 before the GSLB migrations", () 
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  it("(a) a database that applied the GSLB migrations as 0008-0014 gets only upstream 0008", () => {
+  it("(a) a database that applied the GSLB migrations as 0008-0014 gets upstream 0008, not them again", () => {
     // Same ledger as a pre-merge install: every entry except upstream's 0008.
-    const before = writeMigrationSubset(join(scratch, "pre-merge"), (tag) => tag !== UPSTREAM_0008);
+    const before = writeMigrationSubset(
+      join(scratch, "pre-merge"),
+      (tag, idx) => atMerge(idx) && tag !== UPSTREAM_0008,
+    );
     expect(migrateSqliteDatabase(dbPath, before).totalApplied).toBe(15);
     const now = Date.now();
     const seed = new Database(dbPath);
@@ -263,7 +270,7 @@ describe("migrateSqliteDatabase - upstream 0008 before the GSLB migrations", () 
     seed.close();
 
     const outcome = migrateSqliteDatabase(dbPath);
-    expect(outcome.applied).toEqual([UPSTREAM_0008]);
+    expect(outcome.applied).toEqual([UPSTREAM_0008, ...AFTER_MERGE]);
     expect(outcome.totalApplied).toBe(outcome.totalExpected);
     expectFullSchema(dbPath);
     const handle = new Database(dbPath);
@@ -284,7 +291,7 @@ describe("migrateSqliteDatabase - upstream 0008 before the GSLB migrations", () 
   it("(d) a database on plain upstream 1.11.0 gets the GSLB migrations drizzle would skip", () => {
     const upstream = writeMigrationSubset(
       join(scratch, "upstream"),
-      (_tag, idx) => !isForkGslb(idx),
+      (_tag, idx) => atMerge(idx) && !isForkGslb(idx),
     );
     expect(migrateSqliteDatabase(dbPath, upstream).totalApplied).toBe(9);
 
@@ -297,6 +304,7 @@ describe("migrateSqliteDatabase - upstream 0008 before the GSLB migrations", () 
       "0013_drop_zone_pairs",
       "0014_gslb_pools",
       "0015_remove_gslb_pools",
+      ...AFTER_MERGE,
     ]);
     expectFullSchema(dbPath);
     expect(migrateSqliteDatabase(dbPath).applied).toEqual([]);

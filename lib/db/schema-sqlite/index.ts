@@ -25,6 +25,7 @@ export * from "./auth-provider-slugs";
 export * from "./zone-templates";
 export * from "./zone-grants";
 export * from "./zone-horizons";
+export * from "./zone-favorites";
 export * from "./pdns-requests";
 export * from "./pdns-server-stats";
 export * from "./gslb-backends";

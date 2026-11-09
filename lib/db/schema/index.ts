@@ -47,6 +47,7 @@ import * as pgAuthProviderSlugs from "./auth-provider-slugs";
 import * as pgZoneTemplates from "./zone-templates";
 import * as pgZoneGrants from "./zone-grants";
 import * as pgZoneHorizons from "./zone-horizons";
+import * as pgZoneFavorites from "./zone-favorites";
 import * as pgPdnsRequests from "./pdns-requests";
 import * as pgPdnsServerStats from "./pdns-server-stats";
 import * as pgGslbBackends from "./gslb-backends";
@@ -75,6 +76,7 @@ import * as sqliteAuthProviderSlugs from "@/lib/db/schema-sqlite/auth-provider-s
 import * as sqliteZoneTemplates from "@/lib/db/schema-sqlite/zone-templates";
 import * as sqliteZoneGrants from "@/lib/db/schema-sqlite/zone-grants";
 import * as sqliteZoneHorizons from "@/lib/db/schema-sqlite/zone-horizons";
+import * as sqliteZoneFavorites from "@/lib/db/schema-sqlite/zone-favorites";
 import * as sqlitePdnsRequests from "@/lib/db/schema-sqlite/pdns-requests";
 import * as sqlitePdnsServerStats from "@/lib/db/schema-sqlite/pdns-server-stats";
 import * as sqliteGslbBackends from "@/lib/db/schema-sqlite/gslb-backends";
@@ -209,6 +211,11 @@ export type NewZoneGrant = pgZoneGrants.NewZoneGrant;
 export const zoneHorizons = pick(pgZoneHorizons.zoneHorizons, sqliteZoneHorizons.zoneHorizons);
 export type ZoneHorizonRow = pgZoneHorizons.ZoneHorizonRow;
 export type NewZoneHorizonRow = pgZoneHorizons.NewZoneHorizonRow;
+
+// --- zone_favorites ---
+export const zoneFavorites = pick(pgZoneFavorites.zoneFavorites, sqliteZoneFavorites.zoneFavorites);
+export type ZoneFavoriteRow = pgZoneFavorites.ZoneFavoriteRow;
+export type NewZoneFavoriteRow = pgZoneFavorites.NewZoneFavoriteRow;
 
 // --- pdns_requests ---
 export const pdnsRequests = pick(pgPdnsRequests.pdnsRequests, sqlitePdnsRequests.pdnsRequests);

@@ -120,6 +120,8 @@ export const AUDIT_ACTIONS = [
   // own action, not folded into zone.settings.update, because it changes app-
   // side zone identity rather than anything on the PowerDNS zone object.
   "zone.horizon.update",
+  // A user starring or unstarring a zone - a personal list preference.
+  "zone.favorite.update",
   "zone.grant.create",
   "zone.grant.delete",
   "zone.export",

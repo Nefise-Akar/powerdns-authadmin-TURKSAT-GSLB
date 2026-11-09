@@ -58,6 +58,7 @@ import {
   type ColumnDef,
   type PaginationState,
   type RowData,
+  type RowModel,
   type SortingState,
   type Table as ReactTable,
 } from "@tanstack/react-table";
@@ -79,6 +80,39 @@ declare module "@tanstack/react-table" {
   interface ColumnMeta<TData extends RowData, TValue> {
     className?: string;
   }
+  interface TableMeta<TData extends RowData> {
+    pinFirst?: (row: TData) => boolean;
+  }
+}
+
+/**
+ * The sorted row model with the rows `meta.pinFirst` accepts moved to the top,
+ * each group keeping the user's sort. It sits before pagination, so pinned rows
+ * lead page one. TanStack builds a row-model factory once per table, so the
+ * predicate is read from `table.options.meta` on every call, not captured.
+ */
+function pinnedSortedRowModel<TData extends RowData>() {
+  const sorted = getSortedRowModel<TData>();
+  return (table: ReactTable<TData>) => {
+    const base = sorted(table);
+    let last: {
+      model: RowModel<TData>;
+      pin: (row: TData) => boolean;
+      out: RowModel<TData>;
+    } | null = null;
+    return () => {
+      const model = base();
+      const pin = table.options.meta?.pinFirst;
+      if (!pin) return model;
+      if (last?.model === model && last.pin === pin) return last.out;
+      const pinned: typeof model.rows = [];
+      const rest: typeof model.rows = [];
+      for (const row of model.rows) (pin(row.original) ? pinned : rest).push(row);
+      const out = { ...model, rows: [...pinned, ...rest] };
+      last = { model, pin, out };
+      return out;
+    };
+  };
 }
 
 export interface DataTableProps<TData> {
@@ -177,6 +211,12 @@ export interface DataTableProps<TData> {
    * Enable it on the one primary list of a page only.
    */
   searchShortcut?: boolean;
+  /**
+   * Rows this accepts stay above the rest whatever the sort (e.g. starred
+   * zones). Pass a stable function; the rows' own data should carry the flag
+   * so a change re-renders the table.
+   */
+  pinFirst?: (row: TData) => boolean;
 }
 
 /** Attributes a caller may put on a row: standard HTML attributes plus `data-*` markers. */
@@ -213,6 +253,7 @@ export function DataTable<TData>({
   rowHref,
   getRowProps,
   searchShortcut = false,
+  pinFirst,
 }: DataTableProps<TData>) {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -347,7 +388,8 @@ export function DataTable<TData>({
       });
     },
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+    getSortedRowModel: pinnedSortedRowModel<TData>(),
+    meta: pinFirst ? { pinFirst } : {},
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
