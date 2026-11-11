@@ -36,6 +36,7 @@
     "db:migrate": "NODE_OPTIONS=--conditions=react-server tsx scripts/migrate.ts",
     "db:migrate:pg": "drizzle-kit migrate",
     "db:migrate:sqlite": "drizzle-kit migrate --config=drizzle.sqlite.config.ts",
+    "db:sqlite-to-postgres": "NODE_OPTIONS=--conditions=react-server tsx scripts/sqlite-to-postgres.ts",
     "db:studio": "drizzle-kit studio",
     "db:studio:sqlite": "drizzle-kit studio --config=drizzle.sqlite.config.ts",
     "db:seed": "NODE_OPTIONS=--conditions=react-server tsx scripts/seed.ts",

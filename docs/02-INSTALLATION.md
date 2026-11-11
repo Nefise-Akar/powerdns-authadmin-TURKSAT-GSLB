@@ -523,6 +523,40 @@ a replica that answers `/readyz` at all has already applied them.
   docker compose exec postgres pg_dump -U pdns powerdns_authadmin > backup.sql
   ```
 
+### Moving from SQLite to Postgres
+
+SQLite is single-instance. To run more than one replica, move the data to
+Postgres (and add `REDIS_URL`, see [Configuration](./03-CONFIGURATION.md)).
+`boot/sqlite-to-postgres.js` copies every table with its ids, so users keep
+their roles and sessions. The in-app Backup & Restore can't: a fresh Postgres
+seeds its own system roles under new ids and the restore skips them.
+
+1. Stop the app (scale to 0) and back up the SQLite volume.
+2. Create an empty Postgres database. Run only the migrations against it - do
+   **not** start the app there yet, its seed would collide with the copy:
+
+   ```sh
+   docker run --rm --env-file .env -e DATABASE_URL=postgres://… \
+     <image> boot/migrate.js
+   ```
+
+3. Copy, with the old volume mounted (same image, same `.env`, so the same
+   `APP_ENCRYPTION_KEY`):
+
+   ```sh
+   docker run --rm --env-file .env -e DATABASE_URL=postgres://… \
+     -e SQLITE_SOURCE=file:/data/powerdns_authadmin.db -v app-data:/data \
+     <image> boot/sqlite-to-postgres.js
+   ```
+
+   It refuses a target that isn't empty or a database on other migrations, runs
+   in one transaction and checks every table's row count before it reports
+   `sqlite-to-pg.complete`.
+
+4. Point `DATABASE_URL` at Postgres and start the app. Keep the SQLite volume
+   until you've checked sign-in and your data; going back is just pointing
+   `DATABASE_URL` at it again.
+
 ---
 
 ## Next steps

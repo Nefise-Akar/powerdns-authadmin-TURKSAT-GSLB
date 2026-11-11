@@ -62,6 +62,7 @@ await build({
     migrate: "scripts/migrate.ts",
     seed: "scripts/seed.ts",
     provision: "scripts/provision.ts",
+    "sqlite-to-postgres": "scripts/sqlite-to-postgres.ts",
   },
   outdir,
   bundle: true,
