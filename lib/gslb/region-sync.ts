@@ -16,15 +16,14 @@
  * The remote call never runs inside a DB transaction: the SQLite transaction
  * runner assumes callbacks only await DB work (lib/db/sqlite-transaction.ts).
  *
- * Every write for one backend is serialized through the per-key async mutex
- * from `lib/pdns/backend-lock.ts` (keyed `gslb:<backendId>`), because
- * PowerGSLB has no row versions and its unique-rule check is read-then-write
- * here. The lock is in-process: a multi-replica deployment needs a shared
- * (e.g. Redis) lock - tracked as a follow-up.
+ * Every write for one backend is serialized through `withSharedLock` (keyed
+ * `gslb:<backendId>`), because PowerGSLB has no row versions and its
+ * unique-rule check is read-then-write here. With `REDIS_URL` set the lock
+ * holds across replicas; without it, within this replica only.
  */
 
 import "server-only";
-import { withBackendLock } from "@/lib/pdns/backend-lock";
+import { withSharedLock } from "@/lib/shared-lock";
 import type { GslbClient } from "./client";
 import { deleteOwnedView, ownedViewName, pushOwnedView, type GslbView } from "./views";
 
@@ -35,7 +34,7 @@ interface RegionLike {
 
 /** Run `fn` holding the write lock for one GSLB backend. */
 export function withGslbBackendLock<T>(backendId: string, fn: () => Promise<T>): Promise<T> {
-  return withBackendLock(`gslb:${backendId}`, fn);
+  return withSharedLock(`gslb:${backendId}`, fn);
 }
 
 function ruleOf(region: RegionLike): string {

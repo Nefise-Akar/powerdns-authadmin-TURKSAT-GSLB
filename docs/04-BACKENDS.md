@@ -393,6 +393,10 @@ permission (Super Admin only by default).
   `APP_GSLB_ALLOW_INSECURE_HTTP` (see [Configuration](./03-CONFIGURATION.md)).
 - **Test** signs in and counts domains, monitors, views and records; the list
   shows the last result and its latency.
+- **Several panel replicas need Redis.** Writes to one PowerGSLB backend take
+  turns, because PowerGSLB saves whole rows with no version check and two
+  concurrent saves would silently drop one change. With `REDIS_URL` set the
+  turn-taking holds across replicas; without it, only within each replica.
 - **Editing while in use.** The nameserver host and addresses can't change while
   any zone is delegated to them; the error names those zones. The base URL can
   change, but only to reach the same PowerGSLB instance (new address or proxy):

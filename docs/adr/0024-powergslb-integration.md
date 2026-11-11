@@ -195,7 +195,9 @@ and audit itself.
 - **Operations.** Each site should run its own PowerGSLB + PowerDNS, with MariaDB replication between
   them (PowerGSLB documents master-slave and Galera; not yet tested here), so losing one site does
   not take GSLB down. Health-check vantage matters: NAT or proxies can fake TCP handshakes (observed
-  under VMware NAT), so HTTP(S) checks are the default.
+  under VMware NAT), so HTTP(S) checks are the default. Panel writes to one PowerGSLB backend take
+  turns through a lock (PowerGSLB has no row versions, so concurrent full-row saves would lose
+  changes); with more than one panel replica that lock needs `REDIS_URL` (`lib/shared-lock.ts`).
 - **Licensing.** Using GeoIP views requires visible attribution for the bundled DB-IP database
   (CC BY 4.0).
 - **Follow-ups.**
