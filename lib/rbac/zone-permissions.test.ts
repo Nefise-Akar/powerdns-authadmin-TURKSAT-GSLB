@@ -306,7 +306,7 @@ describe("isZoneScopablePermission", () => {
     for (const p of ["zone.read", "zone.delete", "record.update.apex-ns", "soa.update"]) {
       expect(isZoneScopablePermission(p)).toBe(true);
     }
-    for (const p of ["zone.create", "tsig.manage", "user.read", "server.read", "gslb.manage"]) {
+    for (const p of ["zone.create", "tsig.manage", "user.read", "server.read"]) {
       expect(isZoneScopablePermission(p)).toBe(false);
     }
   });

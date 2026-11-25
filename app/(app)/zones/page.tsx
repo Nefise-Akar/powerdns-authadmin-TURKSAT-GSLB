@@ -56,7 +56,6 @@ import { ensureBackendsObserved } from "@/lib/realtime/zone-poller";
 import { backendUnreachability } from "@/lib/realtime/backend-status";
 import type { PdnsServer } from "@/lib/db/schema";
 import { ZonesTable, type ZoneRow } from "./_components/zones-table";
-import { loadZoneGslbHealthIndex, type ZoneGslbHealth } from "./_lib/gslb-health";
 import { optionalFeatures, pdnsBackgroundPollingEnabled } from "@/lib/env";
 import { PollingDisabledHint } from "@/components/domain/polling-disabled-hint";
 import { ServerRealtimeSubscriber } from "./_components/server-realtime-subscriber";
@@ -113,11 +112,8 @@ export default async function ZonesPage() {
   // Horizon classifications for the whole fleet, in one query (#121). Every row
   // needs one, and the table only holds deliberately-classified zones, so a
   // single indexed read beats a lookup per row.
-  // GSLB health per zone (ADR-0024 §8) - null when no GSLB backend is enabled,
-  // which also hides the column. Bounded by a short, cached PowerGSLB read.
-  const [horizonIndex, gslbIndex, favoriteKeys] = await Promise.all([
+  const [horizonIndex, favoriteKeys] = await Promise.all([
     loadZoneHorizonIndex(),
-    loadZoneGslbHealthIndex(),
     loadZoneFavoriteKeys(auth.user.id),
   ]);
 
@@ -131,7 +127,7 @@ export default async function ZonesPage() {
 
   // Build the amalgamated list from the broker store - no PDNS calls here.
   const fetched = await Promise.all(
-    backends.map((b) => rowsFromBackend(b, horizonIndex, gslbIndex, favoriteKeys)),
+    backends.map((b) => rowsFromBackend(b, horizonIndex, favoriteKeys)),
   );
 
   const errors: Array<{ backendName: string; message: string }> = [];
@@ -343,7 +339,6 @@ export default async function ZonesPage() {
         zones={visibleRows}
         showLastEdit={canReadAudit}
         showSync={pdnsBackgroundPollingEnabled}
-        showGslb={gslbIndex !== null}
       />
     </div>
   );
@@ -372,7 +367,6 @@ function unreachableMessage(kind: "down" | "auth"): string {
 async function rowsFromBackend(
   backend: SelectableBackend,
   horizonIndex: ZoneHorizonIndex,
-  gslbIndex: ReadonlyMap<string, ZoneGslbHealth> | null,
   favoriteKeys: ReadonlySet<string>,
 ): Promise<FetchResult> {
   const label = backend.kind === "cluster" ? backend.cluster.name : backend.server.name;
@@ -439,7 +433,6 @@ async function rowsFromBackend(
       syncByZone.get(z.name) ?? [],
       horizonFrom(horizonIndex, horizonScope, z.name),
     ),
-    gslb: gslbIndex?.get(horizonKey(horizonScope, z.name)) ?? null,
     favorite: favoriteKeys.has(horizonKey(horizonScope, z.name)),
   }));
   return { label, lastEditServerSlug, rows, error: null };

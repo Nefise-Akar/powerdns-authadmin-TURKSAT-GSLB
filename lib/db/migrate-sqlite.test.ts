@@ -83,7 +83,7 @@ const isForkGslb = (idx: number) => idx >= 9 && idx <= 15;
 // The ledgers below are databases as they stood at the 1.11.0 merge; later
 // migrations aren't in them and are applied on top like any new migration.
 const atMerge = (idx: number) => idx <= 15;
-const AFTER_MERGE = ["0016_zone_favorites"];
+const AFTER_MERGE = ["0016_zone_favorites", "0017_remove_powergslb"];
 
 function columns(handle: Database.Database, table: string): string[] {
   return (handle.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
@@ -112,12 +112,18 @@ function expectFullSchema(dbPath: string): void {
   const handle = new Database(dbPath);
   try {
     expect(columns(handle, "pdns_servers")).toContain("monitor_accept_single_ns");
-    for (const table of ["gslb_backends", "gslb_regions", "gslb_zones", "gslb_records"]) {
-      expect(columns(handle, table).length).toBeGreaterThan(0);
+    // 0013, 0015 and 0017 drop everything the GSLB migrations created.
+    for (const table of [
+      "zone_pairs",
+      "gslb_pools",
+      "gslb_backends",
+      "gslb_regions",
+      "gslb_zones",
+      "gslb_records",
+      "gslb_record_presets",
+    ]) {
+      expect(columns(handle, table)).toEqual([]);
     }
-    // 0013 and 0015 drop these again.
-    expect(columns(handle, "zone_pairs")).toEqual([]);
-    expect(columns(handle, "gslb_pools")).toEqual([]);
     expect(ledgerWhens(handle)).toEqual(journalWhens());
     expect(handle.pragma("foreign_key_check")).toEqual([]);
   } finally {
@@ -272,13 +278,8 @@ describe("migrateSqliteDatabase - upstream 0008 before the GSLB migrations", () 
     const outcome = migrateSqliteDatabase(dbPath);
     expect(outcome.applied).toEqual([UPSTREAM_0008, ...AFTER_MERGE]);
     expect(outcome.totalApplied).toBe(outcome.totalExpected);
+    // The seeded row doesn't stop 0017 from dropping its table.
     expectFullSchema(dbPath);
-    const handle = new Database(dbPath);
-    try {
-      expect(count(handle, "SELECT COUNT(*) AS n FROM gslb_backends")).toBe(1);
-    } finally {
-      handle.close();
-    }
     expect(migrateSqliteDatabase(dbPath).applied).toEqual([]);
   });
 
@@ -308,5 +309,47 @@ describe("migrateSqliteDatabase - upstream 0008 before the GSLB migrations", () 
     ]);
     expectFullSchema(dbPath);
     expect(migrateSqliteDatabase(dbPath).applied).toEqual([]);
+  });
+});
+
+describe("migrateSqliteDatabase - 0017 removes PowerGSLB", () => {
+  let scratch: string;
+  let dbPath: string;
+
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), "pda-migrate-gslb-"));
+    dbPath = join(scratch, "app.db");
+  });
+
+  afterEach(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it("drops gslb.manage from stored roles and keeps the other permissions", () => {
+    const before = writeMigrationSubset(join(scratch, "pre-0017"), (_tag, idx) => idx <= 16);
+    migrateSqliteDatabase(dbPath, before);
+    const now = Date.now();
+    const seed = new Database(dbPath);
+    const insert = seed.prepare(
+      `INSERT INTO roles (id, slug, name, permissions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    insert.run("r1", "mixed", "Mixed", '["zone.read","gslb.manage","audit.read"]', now, now);
+    insert.run("r2", "only", "Only", '["gslb.manage"]', now, now);
+    insert.run("r3", "none", "None", '["zone.read"]', now, now);
+    seed.close();
+
+    expect(migrateSqliteDatabase(dbPath).applied).toEqual(["0017_remove_powergslb"]);
+
+    const handle = new Database(dbPath);
+    try {
+      const rows = handle.prepare("SELECT slug, permissions FROM roles ORDER BY id").all();
+      expect(rows).toEqual([
+        { slug: "mixed", permissions: '["zone.read","audit.read"]' },
+        { slug: "only", permissions: "[]" },
+        { slug: "none", permissions: '["zone.read"]' },
+      ]);
+    } finally {
+      handle.close();
+    }
   });
 });

@@ -28,8 +28,3 @@ export * from "./zone-horizons";
 export * from "./zone-favorites";
 export * from "./pdns-requests";
 export * from "./pdns-server-stats";
-export * from "./gslb-backends";
-export * from "./gslb-regions";
-export * from "./gslb-zones";
-export * from "./gslb-records";
-export * from "./gslb-record-presets";

@@ -120,6 +120,13 @@
       "when": 1794203499182,
       "tag": "0016_zone_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1795611639343,
+      "tag": "0017_remove_powergslb",
+      "breakpoints": true
     }
   ]
 }

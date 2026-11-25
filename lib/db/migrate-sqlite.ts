@@ -20,10 +20,11 @@
  * which is exactly the procedure SQLite's own ALTER TABLE documentation
  * prescribes for table rebuilds.
  *
- * After drizzle's pass, journal entries it skips by design - out of `when`
- * order and below the ledger's high-water mark - are applied in a second
+ * Before drizzle's pass, journal entries it skips by design - out of `when`
+ * order and below the ledger's high-water mark - are applied in their own
  * transaction (`outOfOrderPending` in ./migration-status explains when that
- * happens).
+ * happens). Before, not after: they precede in the journal the newer entries
+ * drizzle applies, and 0017 drops tables that 0009-0015 create.
  */
 
 import "server-only";
@@ -85,9 +86,9 @@ export function migrateSqliteDatabase(
     // Must be issued outside drizzle's BEGIN - see the module comment.
     handle.pragma("foreign_keys = OFF");
     try {
-      migrate(drizzle(handle), { migrationsFolder: migrationsDir });
-      const skipped = outOfOrderPending(journal, readAppliedWhensSqlite(handle));
+      const skipped = outOfOrderPending(journal, before);
       if (skipped.length > 0) applyOutOfOrder(handle, migrationsDir, skipped);
+      migrate(drizzle(handle), { migrationsFolder: migrationsDir });
     } finally {
       // Re-enable regardless of outcome so a failed run can't leave the
       // connection (reused by a caller) without enforcement.

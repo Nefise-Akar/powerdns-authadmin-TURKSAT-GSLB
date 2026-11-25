@@ -52,7 +52,6 @@ Custom roles are built from these. Names are stable strings (`resource.action`):
 | API tokens       | `token.read.own` `token.create.own` `token.delete.own` `token.read.all` `token.delete.all`             |
 | Audit & settings | `audit.read` `settings.read` `settings.write`                                                          |
 | Auth providers   | `auth.read` `auth.manage` (OIDC, SAML, LDAP)                                                           |
-| GSLB             | `gslb.manage` (PowerGSLB backend connections; Super Admin only by default)                             |
 | System           | `system.backup`                                                                                        |
 
 ## Splitting record editing from a zone's authority
@@ -120,7 +119,7 @@ admin pages, refuse them.
 
 Effective access to a zone is the union of three sources, checked by one helper
 (`canActOnZone` in `lib/rbac/zone-permissions.ts`) on the zones list, the zone page
-and its tabs, every record / SOA / settings / DNSSEC / metadata / GSLB write, zone
+and its tabs, every record / SOA / settings / DNSSEC / metadata write, zone
 export, the realtime stream, MCP tools and DynDNS:
 
 1. a role assigned at `global` scope;

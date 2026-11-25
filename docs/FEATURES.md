@@ -584,8 +584,7 @@ the audit trail behave identically whichever door the user came through.
   (`metadata.write`, audited) or seeded on new zones by a template's metadata bag
   (`lib/dns/default-ttl.ts`).
 - **Type filter.** A dropdown above the records (All types, NS, A, CNAME, … with counts, built
-  from the zone's own records) shows one record type at a time. A GSLB-managed name is a CNAME in PowerDNS but serves addresses, so it is
-  listed under A / AAAA as well as CNAME.
+  from the zone's own records) shows one record type at a time.
 - **Where.** `app/(app)/zones/[zoneId]/_components/editable-record-table.tsx`,
   `app/api/admin/pdns/zones/[zoneId]/rrsets/route.ts`.
 - **How.** Per-RR-type validators live in `lib/validators/rr-types/` and run on every change

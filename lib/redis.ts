@@ -6,8 +6,7 @@
  * cross-replica (ADR-0016):
  *   - login/sensitive rate limiting (`lib/auth/rate-limit.ts`),
  *   - the one-time reveal-token store (`lib/auth/temp-reveal-store.ts`),
- *   - the realtime SSE event bus (`lib/realtime/event-bus.ts`),
- *   - the PowerGSLB write lock (`lib/shared-lock.ts`).
+ *   - the realtime SSE event bus (`lib/realtime/event-bus.ts`).
  *
  * Each of those degrades gracefully to its in-process implementation if Redis
  * is unset OR a command fails, so a single-node deploy needs no Redis and a

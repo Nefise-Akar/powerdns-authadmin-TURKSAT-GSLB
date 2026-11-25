@@ -18,9 +18,9 @@
  * but it needs foreign-key enforcement OFF around drizzle's transaction - see
  * `lib/db/migrate-sqlite.ts` for why.
  *
- * Both dialects follow drizzle's pass with the out-of-order backfill
+ * Both dialects precede drizzle's pass with the out-of-order backfill
  * (`outOfOrderPending` in lib/db/migration-status.ts): journal entries drizzle's
- * high-water-mark migrator skips by design are applied in a second transaction.
+ * high-water-mark migrator skips by design are applied in their own transaction.
  *
  * Logging is deliberately loud: a list of pending migrations before the
  * run, a list of applied migrations after, an explicit "0 pending - DB is
@@ -90,10 +90,12 @@ async function migratePostgres(databaseUrl: string): Promise<void> {
         );
       }
 
+      // Skipped entries go first: they precede in the journal what drizzle is
+      // about to apply (0017 drops tables that 0009-0015 create).
+      const skipped = outOfOrderPending(journal, before);
+      if (skipped.length > 0) await applyOutOfOrderPg(client, skipped);
       const db = drizzle(client);
       await migrate(db, { migrationsFolder: MIGRATIONS_DIR_PG });
-      const skipped = outOfOrderPending(journal, await readAppliedWhensPg(client));
-      if (skipped.length > 0) await applyOutOfOrderPg(client, skipped);
 
       // Re-read to confirm Drizzle actually applied what we expected.
       const after = await readAppliedWhensPg(client);

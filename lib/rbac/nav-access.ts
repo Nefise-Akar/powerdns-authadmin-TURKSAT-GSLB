@@ -39,7 +39,6 @@ export interface NavAccess {
   zoneTemplates: boolean;
   importExport: boolean;
   tsigKeys: boolean;
-  gslb: boolean;
   requestLog: boolean;
   changeLog: boolean;
   users: boolean;
@@ -70,7 +69,6 @@ export function navAccessOf(input: NavAccessInput): NavAccess {
     zoneTemplates: global("template.use"),
     importExport: global("zone.read"),
     tsigKeys: global("tsig.read"),
-    gslb: global("gslb.manage"),
     requestLog: global("audit.read"),
     changeLog: global("audit.read"),
     users: global("user.read"),

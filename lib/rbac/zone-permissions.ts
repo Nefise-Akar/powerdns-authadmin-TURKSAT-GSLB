@@ -3,7 +3,7 @@
  *
  * The single source of truth for "may this user do X on this zone?". Every
  * zone-bound decision - the zones list, the zone page and its tabs, record /
- * settings / DNSSEC / metadata / GSLB writes, zone export, the realtime
+ * settings / DNSSEC / metadata writes, zone export, the realtime
  * stream, MCP and DynDNS - goes through `canActOnZone` (or `canListZones` /
  * `listableZoneFilter` for the list views) here, so the three sources of
  * zone access can't drift apart between surfaces.

@@ -134,7 +134,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const canReadSettings = navAccess.settings;
   const canReadAuth = navAccess.authentication;
   const canUseTemplates = navAccess.zoneTemplates;
-  const canManageGslb = navAccess.gslb;
 
   // Zone monitoring runs in the background from the first authenticated render.
   ensureZoneMonitorRunning();
@@ -160,7 +159,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     ...(canUseTemplates ? [{ href: "/admin/zone-templates", label: "Zone templates" }] : []),
     ...(navAccess.importExport ? [{ href: "/admin/import-export", label: "Import / Export" }] : []),
     ...(canReadTsig ? [{ href: "/admin/tsig-keys", label: "TSIG keys" }] : []),
-    ...(canManageGslb ? [{ href: "/admin/gslb", label: "GSLB" }] : []),
     ...(navAccess.requestLog ? [{ href: "/admin/requests", label: "Request log" }] : []),
   ];
   const accessItems: NavItem[] = [

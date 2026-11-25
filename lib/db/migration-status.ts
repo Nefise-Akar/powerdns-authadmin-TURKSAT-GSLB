@@ -173,7 +173,7 @@ export function diffByWhen(
  * `when` so databases that already applied them under their old numbers
  * (0008-0014) recognise them. A database coming from plain upstream (0008
  * applied, none of ours) would silently skip them - the runner applies what
- * this returns after drizzle has run. See docs/09-UPGRADING.md.
+ * this returns before drizzle runs. See docs/09-UPGRADING.md.
  *
  * Only out-of-order entries qualify: an in-order entry below the high-water
  * mark without a ledger row is history (a squashed or renamed migration), not

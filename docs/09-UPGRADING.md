@@ -51,10 +51,11 @@ new names.
 
 Drizzle's migrator only applies entries whose `when` is newer than the newest
 ledger row. Upstream's 0008 is newer than every GSLB migration, so the runner
-(`scripts/migrate.ts` and `lib/db/migrate-sqlite.ts`) adds one step after
-drizzle's pass. Any journal entry drizzle skips because it is out of `when`
-order, and that has no ledger row, is applied in its own transaction
-(`outOfOrderPending` in `lib/db/migration-status.ts`). The result on boot:
+(`scripts/migrate.ts` and `lib/db/migrate-sqlite.ts`) adds one step before
+drizzle's pass. Any journal entry drizzle would skip because it is out of `when`
+order, and that has no ledger row, is applied first, in its own transaction
+(`outOfOrderPending` in `lib/db/migration-status.ts`), so later migrations see
+what it created. The result on boot:
 
 | Database before the upgrade                      | What the migrator applies     |
 | ------------------------------------------------ | ----------------------------- |
