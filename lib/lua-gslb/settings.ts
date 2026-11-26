@@ -71,8 +71,10 @@ export function checkLuaGslbSettings(request: LuaGslbSettingsRequest): LuaGslbSe
 export function prepareLuaGslbSettings(request: LuaGslbSettingsRequest): LuaGslbSettings {
   const result = checkLuaGslbSettings(request);
   if (!result.ok) {
+    // A bad TTL is reported on its own, before the settings are judged.
+    const ttl = result.errors.filter((error) => error.path === "ttl");
     throw new LuaGslbSwitchError("invalid_config", 400, "Invalid GSLB settings.", {
-      errors: result.errors,
+      errors: ttl.length > 0 ? ttl : result.errors,
     });
   }
   return result.settings;

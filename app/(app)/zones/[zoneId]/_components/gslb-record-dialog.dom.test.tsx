@@ -223,7 +223,8 @@ describe("converting a name", () => {
     expect(dialog().textContent).toContain("AAAA will stop being answered");
     await click(button("Switch on"));
     expect(requests).toEqual([]);
-    expect(dialog().textContent).toContain("Confirm this to continue.");
+    // Said where focus goes, not only beside the tick box at the bottom.
+    expect(alerts()).toContain('Tick "I understand" below: AAAA will stop being answered.');
 
     await click(labelled("I understand"));
     await click(button("Switch on"));
@@ -240,6 +241,20 @@ describe("adding a record", () => {
     expect(alerts()).toContain("Enter a name");
     expect(alerts()).toContain("An address group must not be empty.");
     expect(field("name").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("says nothing about the apex until a name is given", () => {
+    const apex = { name: "example.com.", type: "A", ttl: 60, comment: "" };
+    rrsets.push({ ...apex, records: [{ content: "192.0.2.80" }] });
+    try {
+      open({ mode: "add" });
+      expect(dialog().querySelector("[role=note]")).toBeNull();
+      expect(dialog().textContent).not.toContain("192.0.2.80");
+      type(field("name"), "@");
+      expect(dialog().querySelector("[role=note]")!.textContent).toContain("192.0.2.80");
+    } finally {
+      rrsets.pop();
+    }
   });
 
   it("previews exactly what the generator writes", () => {

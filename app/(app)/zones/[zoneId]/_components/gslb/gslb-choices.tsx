@@ -47,7 +47,7 @@ export function Choices<Value extends string>({
               value={option.value}
               checked={value === option.value}
               onChange={() => onChange(option.value)}
-              className="accent-primary mt-1"
+              className="accent-primary mt-1 shrink-0"
             />
             <span className="text-body">
               {option.label}

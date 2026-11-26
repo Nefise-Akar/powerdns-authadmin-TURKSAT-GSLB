@@ -47,6 +47,19 @@ describe("prepareLuaGslbSettings", () => {
   });
 });
 
+describe("what the server reports", () => {
+  it("is the TTL alone when it is bad, whatever else is wrong", () => {
+    expect.assertions(1);
+    try {
+      prepareLuaGslbSettings({ name: NAME, ttl: 1, config: { ...config, groups: [] } });
+    } catch (error) {
+      expect((error as LuaGslbSwitchError).details!["errors"]).toEqual([
+        expect.objectContaining({ path: "ttl" }),
+      ]);
+    }
+  });
+});
+
 describe("checkLuaGslbSettings", () => {
   it("returns the problems instead of throwing", () => {
     expect(checkLuaGslbSettings({ name: NAME, ttl: 1, config })).toEqual({

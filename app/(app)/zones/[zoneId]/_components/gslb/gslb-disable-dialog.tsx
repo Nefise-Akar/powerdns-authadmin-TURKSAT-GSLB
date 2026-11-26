@@ -97,14 +97,16 @@ export function GslbDisableDialog({
           <div className="space-y-1">
             <p>These records will be written back, with their comments:</p>
             <ul className="space-y-1 font-mono text-xs">
-              {record.snapshot.map((rrset) => (
-                <li key={rrset.type} className="break-all">
-                  {rrset.type} · TTL {rrset.ttl} ·{" "}
-                  {rrset.records
-                    .map((r) => (r.disabled ? `${r.content} (disabled)` : r.content))
-                    .join(", ")}
-                </li>
-              ))}
+              {[...record.snapshot]
+                .sort((a, b) => a.type.localeCompare(b.type))
+                .map((rrset) => (
+                  <li key={rrset.type} className="break-all">
+                    {rrset.type} · TTL {rrset.ttl} ·{" "}
+                    {rrset.records
+                      .map((r) => (r.disabled ? `${r.content} (disabled)` : r.content))
+                      .join(", ")}
+                  </li>
+                ))}
             </ul>
           </div>
         ) : (

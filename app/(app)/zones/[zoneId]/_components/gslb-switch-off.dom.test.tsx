@@ -166,6 +166,19 @@ describe("switching off", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("lists A before AAAA whatever order they were saved in", async () => {
+    render({
+      ...record,
+      snapshot: [
+        { type: "AAAA", ttl: 60, records: [{ content: "2001:db8::1" }] },
+        ...record.snapshot,
+      ],
+    });
+    await click(rowButton("Switch off GSLB")!);
+    const items = [...dialog()!.querySelectorAll("li")].map((li) => li.textContent?.split(" ")[0]);
+    expect(items).toEqual(["A", "AAAA"]);
+  });
+
   it("says when there was nothing to restore", async () => {
     render({ ...record, snapshot: [] });
     await click(rowButton("Switch off GSLB")!);

@@ -75,25 +75,31 @@ export function GslbAdvancedFields({ draft, onChange, onBlur, errorOf }: FieldPr
             </Alert>
             {draft.headers.map((header, index) => (
               <div key={index} className="flex flex-wrap items-center gap-2">
-                <input
-                  aria-label={`Header ${index + 1} name`}
-                  value={header.name}
-                  placeholder="X-Probe"
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(e) => setHeader(index, { name: e.target.value })}
-                  onBlur={() => onBlur("headers")}
-                  className={`${inputClass} w-40`}
-                />
-                <input
-                  aria-label={`Header ${index + 1} value`}
-                  value={header.value}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(e) => setHeader(index, { value: e.target.value })}
-                  onBlur={() => onBlur("headers")}
-                  className={`${inputClass} min-w-0 flex-1`}
-                />
+                {/* The widths sit on wrappers: the input class is itself full width. */}
+                <div className="w-full sm:w-44">
+                  <input
+                    aria-label={`Header ${index + 1} name`}
+                    value={header.name}
+                    placeholder="X-Probe"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setHeader(index, { name: e.target.value })}
+                    onBlur={() => onBlur("headers")}
+                    className={`${inputClass} w-full`}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <input
+                    aria-label={`Header ${index + 1} value`}
+                    value={header.value}
+                    placeholder="value"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setHeader(index, { value: e.target.value })}
+                    onBlur={() => onBlur("headers")}
+                    className={`${inputClass} w-full`}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => onChange({ headers: draft.headers.filter((_, i) => i !== index) })}

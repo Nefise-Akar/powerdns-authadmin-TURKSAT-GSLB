@@ -139,17 +139,19 @@ export function GslbRecordDialog(props: Props) {
   }, [failedSubmits]);
 
   const editing = target.mode === "edit";
+  // An empty name would otherwise read as the apex and show its records.
+  const unnamed = !editing && draft.name.trim() === "";
   const ownerName = editing ? target.record.name : ownerNameOf(draft.name, zoneName);
-  const stored = context.records.find((record) => record.name === ownerName);
+  const stored = unnamed ? undefined : context.records.find((r) => r.name === ownerName);
   const record = stored ?? (editing ? target.record : undefined);
   // An unconfirmed switch-on is repeated with POST; everything else managed is changed.
   const method = editing && record?.state !== "enabling" ? "PATCH" : "POST";
 
-  const live = addressRRsets(rrsets, ownerName);
+  const live = unnamed ? [] : addressRRsets(rrsets, ownerName);
   const result = checkDraft(draft, ownerName);
 
   let nameError: string | undefined;
-  if (!editing && draft.name.trim() === "") {
+  if (unnamed) {
     nameError = "Enter a name (@ for the zone itself).";
   } else if (!editing && stored && stored.state !== "enabling") {
     nameError = "GSLB is already on for this name.";
@@ -247,6 +249,10 @@ export function GslbRecordDialog(props: Props) {
   }
 
   const summary = submitted || serverErrors.length > 0 ? [...errors.values()].flat() : [];
+  // The tick box is at the far end of the form from where focus lands.
+  if (submitted && needsFamilyConsent) {
+    summary.push(`Tick "I understand" below: ${dropped.join(" and ")} will stop being answered.`);
+  }
   let preview: string[] = [];
   if (result.ok) preview = generateLuaGslbContents(result.settings.config);
 
@@ -279,7 +285,12 @@ export function GslbRecordDialog(props: Props) {
         </div>
       }
     >
-      <form id={formId} onSubmit={(e) => void submit(e)} noValidate className="max-w-2xl space-y-4">
+      <form
+        id={formId}
+        onSubmit={(e) => void submit(e)}
+        noValidate
+        className="mx-auto w-full max-w-2xl space-y-4"
+      >
         <div ref={summaryRef} tabIndex={-1} className="space-y-2 focus-visible:outline-hidden">
           {failure && failure.code !== "family_drop" ? (
             <Alert variant="destructive" title={failureTitle(failure)} live>
@@ -345,7 +356,9 @@ export function GslbRecordDialog(props: Props) {
               onBlur={() => blur("name")}
               className={`${inputClass} w-full font-mono ${editing ? "text-muted-foreground" : ""}`}
             />
-            <p className="text-muted-foreground font-mono text-xs break-all">{ownerName}</p>
+            {unnamed ? null : (
+              <p className="text-muted-foreground font-mono text-xs break-all">{ownerName}</p>
+            )}
           </Field>
           <Field label="TTL (seconds)" hint="5-86400" error={errorOf("ttl")}>
             <input
@@ -430,9 +443,6 @@ export function GslbRecordDialog(props: Props) {
               onChange={setAllowFamilyDrop}
               label="I understand"
             />
-            {submitted && needsFamilyConsent ? (
-              <p className="text-destructive text-xs">Confirm this to continue.</p>
-            ) : null}
           </div>
         ) : null}
       </form>

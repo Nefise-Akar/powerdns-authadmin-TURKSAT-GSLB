@@ -506,7 +506,8 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
             <span className="text-muted-foreground text-xs">-</span>
           );
         },
-        meta: { className: "w-[18%]" },
+        // Narrower for a GSLB manager: the actions column needs the room.
+        meta: { className: gslbManager ? "w-[12%]" : "w-[18%]" },
       },
     ];
 
@@ -515,7 +516,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
         id: "actions",
         header: "",
         enableSorting: false,
-        meta: { className: "w-[14%] text-right" },
+        meta: { className: gslbManager ? "w-[20%] text-right" : "w-[14%] text-right" },
         cell: (ctx) => {
           const row = ctx.row.original;
           const record = row.gslb;
@@ -548,7 +549,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
             );
           }
           return (
-            <span className="inline-flex items-center gap-1 text-xs">
+            <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs">
               {props.canUpdate ? (
                 <button
                   type="button"
