@@ -81,3 +81,24 @@ export interface LuaGslbError {
 export type LuaGslbValidationResult =
   | { ok: true; config: LuaGslbConfig }
   | { ok: false; errors: LuaGslbError[] };
+
+/** What the panel stores for one managed name: the only source of truth. */
+export interface LuaGslbSettings {
+  ttl: number;
+  config: LuaGslbConfig;
+}
+
+/** An A or AAAA RRset as it was before GSLB replaced it, written back verbatim. */
+export interface LuaGslbSnapshotRRset {
+  type: "A" | "AAAA";
+  ttl: number;
+  records: Array<{ content: string; disabled?: boolean }>;
+  /** PowerDNS comment objects, passed through untouched. */
+  comments: Array<Record<string, unknown>>;
+}
+
+/**
+ * Where a managed name is in its life. Anything but `active` means a switch was
+ * started and not confirmed: PowerDNS may or may not have it.
+ */
+export type LuaGslbRecordState = "enabling" | "active" | "updating" | "disabling";

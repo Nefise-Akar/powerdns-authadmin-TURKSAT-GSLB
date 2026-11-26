@@ -83,7 +83,7 @@ const isForkGslb = (idx: number) => idx >= 9 && idx <= 15;
 // The ledgers below are databases as they stood at the 1.11.0 merge; later
 // migrations aren't in them and are applied on top like any new migration.
 const atMerge = (idx: number) => idx <= 15;
-const AFTER_MERGE = ["0016_zone_favorites", "0017_remove_powergslb"];
+const AFTER_MERGE = ["0016_zone_favorites", "0017_remove_powergslb", "0018_lua_gslb_records"];
 
 function columns(handle: Database.Database, table: string): string[] {
   return (handle.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
@@ -112,6 +112,7 @@ function expectFullSchema(dbPath: string): void {
   const handle = new Database(dbPath);
   try {
     expect(columns(handle, "pdns_servers")).toContain("monitor_accept_single_ns");
+    expect(columns(handle, "lua_gslb_records")).toContain("snapshot");
     // 0013, 0015 and 0017 drop everything the GSLB migrations created.
     for (const table of [
       "zone_pairs",
@@ -338,7 +339,8 @@ describe("migrateSqliteDatabase - 0017 removes PowerGSLB", () => {
     insert.run("r3", "none", "None", '["zone.read"]', now, now);
     seed.close();
 
-    expect(migrateSqliteDatabase(dbPath).applied).toEqual(["0017_remove_powergslb"]);
+    // 0017 and everything after it.
+    expect(migrateSqliteDatabase(dbPath).applied).toEqual(AFTER_MERGE.slice(1));
 
     const handle = new Database(dbPath);
     try {

@@ -127,6 +127,13 @@
       "when": 1795611639343,
       "tag": "0017_remove_powergslb",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795690478985,
+      "tag": "0018_lua_gslb_records",
+      "breakpoints": true
     }
   ]
 }

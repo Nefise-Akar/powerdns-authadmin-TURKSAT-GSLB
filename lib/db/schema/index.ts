@@ -48,6 +48,7 @@ import * as pgZoneTemplates from "./zone-templates";
 import * as pgZoneGrants from "./zone-grants";
 import * as pgZoneHorizons from "./zone-horizons";
 import * as pgZoneFavorites from "./zone-favorites";
+import * as pgLuaGslbRecords from "./lua-gslb-records";
 import * as pgPdnsRequests from "./pdns-requests";
 import * as pgPdnsServerStats from "./pdns-server-stats";
 
@@ -72,6 +73,7 @@ import * as sqliteZoneTemplates from "@/lib/db/schema-sqlite/zone-templates";
 import * as sqliteZoneGrants from "@/lib/db/schema-sqlite/zone-grants";
 import * as sqliteZoneHorizons from "@/lib/db/schema-sqlite/zone-horizons";
 import * as sqliteZoneFavorites from "@/lib/db/schema-sqlite/zone-favorites";
+import * as sqliteLuaGslbRecords from "@/lib/db/schema-sqlite/lua-gslb-records";
 import * as sqlitePdnsRequests from "@/lib/db/schema-sqlite/pdns-requests";
 import * as sqlitePdnsServerStats from "@/lib/db/schema-sqlite/pdns-server-stats";
 
@@ -219,3 +221,11 @@ export const pdnsServerStats = pick(
 );
 export type PdnsServerStatRow = pgPdnsServerStats.PdnsServerStatRow;
 export type NewPdnsServerStatRow = pgPdnsServerStats.NewPdnsServerStatRow;
+
+// --- lua_gslb_records ---
+export const luaGslbRecords = pick(
+  pgLuaGslbRecords.luaGslbRecords,
+  sqliteLuaGslbRecords.luaGslbRecords,
+);
+export type LuaGslbRecordRow = pgLuaGslbRecords.LuaGslbRecordRow;
+export type NewLuaGslbRecordRow = pgLuaGslbRecords.NewLuaGslbRecordRow;

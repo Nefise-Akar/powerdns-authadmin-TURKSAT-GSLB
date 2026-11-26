@@ -26,5 +26,6 @@ export * from "./zone-templates";
 export * from "./zone-grants";
 export * from "./zone-horizons";
 export * from "./zone-favorites";
+export * from "./lua-gslb-records";
 export * from "./pdns-requests";
 export * from "./pdns-server-stats";
