@@ -1,0 +1,83 @@
+/**
+ * lib/lua-gslb/types.ts
+ *
+ * Shapes for GSLB built on PowerDNS LUA records: the settings an operator picks,
+ * and the validation result. `validate.ts` enforces the limits; `generate.ts`
+ * turns a configuration into record content.
+ *
+ * Not tested in the lab: HTTPS certificate verification and
+ * `failOnIncompleteCheck`. See `README.md` for what the PowerDNS source says
+ * about both.
+ */
+
+export type LuaGslbScheme = "http" | "https";
+
+export interface LuaGslbTcpCheck {
+  type: "tcp";
+  port: number;
+}
+
+export interface LuaGslbHttpCheck {
+  type: "http";
+  scheme: LuaGslbScheme;
+  host: string;
+  /** Written into the URL only when given. */
+  port?: number;
+  path: string;
+  stringMatch?: string;
+  userAgent?: string;
+  /** Real header names (`X-Api-Key`); the generator writes the Lua spelling. */
+  headers?: Record<string, string>;
+}
+
+export type LuaGslbCheck = LuaGslbTcpCheck | LuaGslbHttpCheck;
+
+export type LuaGslbSelector = "all" | "random" | "hashed";
+
+export type LuaGslbBackupSelector = "empty" | "all" | "random";
+
+export interface LuaGslbConfig {
+  check: LuaGslbCheck;
+  /** Address groups by priority: the first is primary, the rest are backups. */
+  groups: string[][];
+  selector: LuaGslbSelector;
+  backupSelector: LuaGslbBackupSelector;
+  timeoutSeconds?: number;
+  intervalSeconds?: number;
+  minimumFailures?: number;
+  failOnIncompleteCheck?: boolean;
+}
+
+export type LuaGslbErrorCode =
+  | "required"
+  | "invalid_type"
+  | "invalid_value"
+  | "unknown_field"
+  | "out_of_range"
+  | "empty_value"
+  | "too_long"
+  | "forbidden_character"
+  | "invalid_host"
+  | "invalid_path"
+  | "invalid_header_name"
+  | "forbidden_header"
+  | "duplicate_header"
+  | "too_many_headers"
+  | "no_groups"
+  | "empty_group"
+  | "too_many_groups"
+  | "too_many_members"
+  | "invalid_ip"
+  | "forbidden_address"
+  | "duplicate_ip";
+
+export interface LuaGslbError {
+  /** Location in the input, e.g. `check.path` or `groups[1][0]`; empty for the root. */
+  path: string;
+  code: LuaGslbErrorCode;
+  message: string;
+}
+
+export type LuaGslbValidationResult =
+  | { ok: true; config: LuaGslbConfig }
+  | { ok: false; errors: LuaGslbError[] };

@@ -150,7 +150,7 @@ function parseIpv6(input: string): number[] | null {
  * RFC 5952 canonical form: lowercase, no leading zeros in any group, single
  * `::` over the longest run of consecutive zero groups (≥ 2 groups).
  */
-function canonicalizeIpv6(groups: number[]): string {
+export function canonicalizeIpv6(groups: number[]): string {
   // Find longest run of zero groups, length ≥ 2.
   let bestStart = -1;
   let bestLen = 0;
