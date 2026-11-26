@@ -17,6 +17,8 @@
  *    bloat into a parallel hierarchy nobody can grep.
  */
 
+import type { LuaGslbFailureCode } from "@/lib/lua-gslb/types";
+
 /**
  * Base class for all application errors. Carries an HTTP-friendly `code` so the
  * API layer can return RFC 7807 problem responses without a switch statement.
@@ -87,6 +89,22 @@ export class NotFoundError extends AppError {
 export class ConflictError extends AppError {
   public constructor(message: string, details?: Record<string, unknown>) {
     super("CONFLICT", message, 409, details ? { details } : undefined);
+  }
+}
+
+/**
+ * A GSLB switch that was refused or left unconfirmed (ADR-0026). Clients branch
+ * on `details.code`, which also tells a half-done switch (502) apart from a
+ * refused one.
+ */
+export class LuaGslbSwitchError extends AppError {
+  public constructor(
+    reason: LuaGslbFailureCode,
+    status: number,
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
+    super("LUA_GSLB_ERROR", message, status, { details: { code: reason, ...details } });
   }
 }
 

@@ -102,3 +102,23 @@ export interface LuaGslbSnapshotRRset {
  * started and not confirmed: PowerDNS may or may not have it.
  */
 export type LuaGslbRecordState = "enabling" | "active" | "updating" | "disabling";
+
+export const LUA_GSLB_DEFAULT_TTL = 30;
+export const LUA_GSLB_MIN_TTL = 5;
+export const LUA_GSLB_MAX_TTL = 86_400;
+
+/** Stable reasons a switch is refused or left unconfirmed; clients branch on these. */
+export type LuaGslbFailureCode =
+  | "invalid_config"
+  | "pdns_rejected"
+  | "zone_not_found"
+  | "not_enabled"
+  | "already_enabled"
+  | "not_eligible"
+  | "rrset_changed"
+  | "changed_outside"
+  | "family_drop"
+  | "server_unsupported"
+  | "managed_by_gslb"
+  | "busy"
+  | "pdns_state_unknown";

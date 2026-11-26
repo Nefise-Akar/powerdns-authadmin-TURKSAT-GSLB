@@ -1,15 +1,20 @@
 ## lib/lua-gslb
 
-GSLB built on PowerDNS's own LUA records. Pure code only: it turns an operator's
-settings into the content of a LUA RRset. Nothing here touches the database, the
-network or the PowerDNS client.
+GSLB built on PowerDNS's own LUA records (ADR-0026). Nothing here touches the
+database or the network: the switch takes both as ports.
 
-- `types.ts` - the configuration and error shapes.
+- `types.ts` - the configuration, stored-record and error shapes.
 - `validate.ts` - `validateLuaGslbConfig`, the only way untrusted input becomes a
   configuration. User text lands inside Lua source, so dangerous characters are
   rejected, never escaped.
 - `generate.ts` - `generateLuaGslbContents`, one `A` and/or `AAAA` content string.
 - `address.ts` - member address canonicalization.
+- `rrsets.ts` - which types a name holds, and the snapshot of its addresses.
+- `eligibility.ts` - which names GSLB may take over.
+- `guard.ts` - keeps other write paths off managed names.
+- `capability.ts` - what a PowerDNS daemon needs.
+- `service.ts` - switch on, change, switch off, and their failure paths.
+- `lock.ts` - the per-zone lock.
 
 ### Findings: PowerDNS 5.1.5 behaviour to design around
 
