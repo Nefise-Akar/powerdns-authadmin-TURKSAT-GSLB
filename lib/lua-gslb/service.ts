@@ -23,7 +23,7 @@ import { AppError, LuaGslbSwitchError } from "@/lib/errors";
 import { PdnsError, PdnsUpstreamError } from "@/lib/pdns/errors";
 import { rrsetHash } from "@/lib/pdns/rrset-hash";
 import { deleteRRset, replaceRRset, type RRsetPatch } from "@/lib/pdns/rrsets";
-import { assertEditableZoneKind } from "@/lib/pdns/writable-kind";
+import { isReadOnlyZoneKind } from "@/lib/pdns/writable-kind";
 import { droppedFamilies, ineligibleReason } from "./eligibility";
 import { generateLuaGslbContents } from "./generate";
 import {
@@ -403,10 +403,12 @@ export async function updateLuaGslb(
   request: LuaGslbWriteRequest,
 ): Promise<LuaGslbStoredRecord> {
   const { name } = request;
-  const settings = prepareLuaGslbSettings(request);
   return ports.lock(async () => {
     const row = await ports.store.find(name);
     if (!row) throw new LuaGslbSwitchError("not_enabled", 404, "GSLB is not on for this name.");
+    // An omitted TTL keeps the current one rather than falling back to the default.
+    const ttl = request.ttl ?? (row.pendingSettings ?? row.settings).ttl;
+    const settings = prepareLuaGslbSettings({ ...request, ttl });
     if (row.state === "enabling" || row.state === "disabling") {
       const action = row.state === "enabling" ? "on" : "off";
       throw new LuaGslbSwitchError(
@@ -478,7 +480,13 @@ export async function disableLuaGslb(
     await ports.zone.assertCanRemove();
     const zone = await ports.zone.read();
     // A zone turned into a mirror would have the restore overwritten by AXFR.
-    assertEditableZoneKind(zone.kind);
+    if (isReadOnlyZoneKind(zone.kind)) {
+      throw new LuaGslbSwitchError(
+        "not_eligible",
+        409,
+        `This is a ${zone.kind} zone now; its records come from its primary.`,
+      );
+    }
     const live = addressRRsetsAt(zone.rrsets, name);
     const hasLua = hasTypeAt(zone.rrsets, name, "LUA");
 

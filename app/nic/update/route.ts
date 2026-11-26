@@ -58,6 +58,8 @@ import {
 import { getBackendGateway } from "@/lib/realtime/backend-gateway";
 import { replaceRRset, zonePatchBody } from "@/lib/pdns/rrsets";
 import { redact } from "@/lib/errors/redact";
+import { AppError } from "@/lib/errors";
+import { withGslbRecordGuard } from "@/app/api/admin/pdns/zones/[zoneId]/gslb/_guard";
 import { logger } from "@/lib/logger";
 import { PdnsError } from "@/lib/pdns/errors";
 
@@ -223,8 +225,22 @@ export async function GET(request: Request): Promise<Response> {
     });
 
     try {
-      await client.patchZone(zoneName, zonePatchBody(patch));
+      await withGslbRecordGuard(
+        server,
+        zoneName,
+        [{ name: `${hostname}.`, type: rrType, kind: "upsert" }],
+        () => client.patchZone(zoneName, zonePatchBody(patch)),
+      );
     } catch (err) {
+      // GSLB manages this name, or its zone is mid-switch (ADR-0026). DynDNS
+      // clients only understand the fixed codes, so log why and say "dnserr".
+      if (err instanceof AppError && err.status === 409) {
+        logger.warn(
+          { server: server.slug, zone: zoneName, hostname, err: err.message },
+          "dyndns.gslb.refused",
+        );
+        return plain("dnserr");
+      }
       if (err instanceof PdnsError) {
         logger.warn(
           { server: server.slug, zone: zoneName, err: redact(err.message) },

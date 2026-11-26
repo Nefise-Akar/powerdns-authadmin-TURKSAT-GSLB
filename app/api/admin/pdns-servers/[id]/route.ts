@@ -19,6 +19,7 @@ import { appendAudit } from "@/lib/audit/log";
 import { getRequestContext } from "@/lib/client-ip";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import { errorResponse } from "@/lib/http/error-response";
+import { assertServerMayLeave } from "@/app/api/admin/pdns/zones/[zoneId]/gslb/_guard";
 import { db } from "@/lib/db";
 import {
   deletePdnsServer,
@@ -122,6 +123,11 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
           : null;
     }
 
+    // ADR-0026: GSLB rows are keyed by the group, or the server when ungrouped.
+    if (patch.clusterId !== undefined && patch.clusterId !== existing.clusterId) {
+      await assertServerMayLeave(existing);
+    }
+
     const hdrs = await headers();
     // One transaction: the single-default clearing, the update, and the audit
     // write commit together or not at all. The cache/poll side effects below
@@ -169,6 +175,9 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
 
     const existing = await findPdnsServerById(id);
     if (!existing) throw new NotFoundError("PowerDNS server not found.");
+
+    // ADR-0026: deleting would strand restore snapshots.
+    await assertServerMayLeave(existing);
 
     const hdrs = await headers();
     await db.transaction(async (tx) => {

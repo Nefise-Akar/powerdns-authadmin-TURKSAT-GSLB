@@ -158,6 +158,12 @@ export const AUDIT_ACTIONS = [
   // zone's RRset; this row ties them to the forward change and makes a
   // skipped, refused or failed PTR visible without opening the reverse zone.
   "record.ptr-sync",
+  // LUA-record GSLB switch (ADR-0026). The RRset writes themselves are ordinary
+  // record.* rows. `forget` drops the panel's row and leaves PowerDNS as it is.
+  "lua-gslb.enable",
+  "lua-gslb.update",
+  "lua-gslb.disable",
+  "lua-gslb.forget",
 
   // Servers
   "server.create",

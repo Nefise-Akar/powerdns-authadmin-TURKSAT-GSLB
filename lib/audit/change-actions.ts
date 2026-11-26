@@ -30,6 +30,11 @@ export const CHANGE_ACTIONS_BY_CATEGORY: Record<ChangeCategory, readonly string[
     "record.update",
     "record.delete",
     "record.ptr-sync",
+    // LUA-record GSLB switch (ADR-0026): the RRset swap also writes record.* rows.
+    "lua-gslb.enable",
+    "lua-gslb.update",
+    "lua-gslb.disable",
+    "lua-gslb.forget",
     // Per-record GSLB (ADR-0024): the parent RRset swap also writes record.* rows.
     "gslb.record.enable",
     "gslb.record.update",

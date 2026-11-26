@@ -33,7 +33,16 @@ import { PdnsError } from "@/lib/pdns/errors";
 import { canActOnZone } from "@/lib/rbac/zone-permissions";
 import { redact } from "@/lib/errors/redact";
 import { logger } from "@/lib/logger";
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  LuaGslbSwitchError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
+import { isLuaGslbZoneKind } from "@/lib/lua-gslb/eligibility";
+import { withZoneWithoutGslb } from "../gslb/_guard";
 
 const ZONE_KIND_VALUES = [
   "Native",
@@ -128,7 +137,16 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
     const hdrs = await headers();
 
     if (touchesPdns) {
-      await client.updateZoneSettings(zoneName, patch);
+      // ADR-0026: turning a zone into a mirror (or catalog zone) would hand its
+      // managed names to AXFR. A zone that already is one stays editable.
+      const leavesGslbKinds =
+        patch.kind !== undefined &&
+        !isLuaGslbZoneKind(patch.kind) &&
+        (before === null || isLuaGslbZoneKind(before.kind));
+      const write = () => client.updateZoneSettings(zoneName, patch);
+      if (leavesGslbKinds) {
+        await withZoneWithoutGslb(selected, zoneName, `making it a ${patch.kind} zone`, write);
+      } else await write();
       const after = await client.getZone(zoneName).catch(() => null);
       await appendAudit({
         actor: { type: "user", id: actor.id },
@@ -198,6 +216,9 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
     }
     if (err instanceof ValidationError) {
       return Response.json({ error: err.message, details: err.details }, { status: 400 });
+    }
+    if (err instanceof ConflictError || err instanceof LuaGslbSwitchError) {
+      return Response.json({ error: err.message, details: err.details }, { status: err.status });
     }
     if (err instanceof PdnsError) {
       const message = redact(err.message);

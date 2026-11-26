@@ -21,6 +21,7 @@ import { assignServerToCluster, findPdnsServerById } from "@/lib/db/repositories
 import { createClusterSchema } from "@/lib/validators/pdns-clusters";
 import { ConflictError, ValidationError } from "@/lib/errors";
 import { errorResponse } from "@/lib/http/error-response";
+import { assertServerMayLeave } from "@/app/api/admin/pdns/zones/[zoneId]/gslb/_guard";
 import { invalidateBackendObservation, scheduleImmediatePoll } from "@/lib/realtime/zone-poller";
 
 export async function GET(): Promise<Response> {
@@ -74,6 +75,8 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
     const resolvedMembers = members.filter((m): m is NonNullable<typeof m> => m !== null);
+    // ADR-0026: grouping a server would strand the GSLB rows keyed by it.
+    for (const member of resolvedMembers) await assertServerMayLeave(member);
 
     const hdrs = await headers();
     const requestCtx = getRequestContext(hdrs);

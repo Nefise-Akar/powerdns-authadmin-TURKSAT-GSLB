@@ -32,6 +32,10 @@ import { getBackendGateway } from "@/lib/realtime/backend-gateway";
 import { createZoneAndNotify } from "@/lib/pdns/operations";
 import { PdnsConflictError } from "@/lib/pdns/errors";
 import { errorResponse } from "@/lib/http/error-response";
+import { listLuaGslbRecordsForZone } from "@/lib/db/repositories/lua-gslb-records";
+import { horizonScopeFor } from "@/lib/db/repositories/zone-horizons";
+import { replaceManagedForClone } from "@/lib/lua-gslb/guard";
+import { withLuaGslbZoneLock } from "@/lib/lua-gslb/lock";
 import { ConflictError, NotFoundError, ValidationError, ForbiddenError } from "@/lib/errors";
 
 const KIND_VALUES = ["Native", "Master", "Primary", "Slave", "Secondary"] as const;
@@ -89,12 +93,19 @@ export async function POST(request: Request): Promise<Response> {
       throw new ForbiddenError("You don't have zone.read on the source zone.");
     }
 
-    const sourceZone = await client.getZone(source);
+    // Read zone and GSLB rows together, under the lock a switch takes.
+    const scope = horizonScopeFor(selected);
+    const { sourceZone, managed } = await withLuaGslbZoneLock(scope, source, async () => ({
+      sourceZone: await client.getZone(source),
+      managed: await listLuaGslbRecordsForZone(scope, source),
+    }));
     if (!isCloneableKind(sourceZone.kind)) {
       throw new ValidationError(`Cannot clone a zone of kind "${sourceZone.kind}".`);
     }
 
-    const rewrittenRRsets = rewriteRRsetsForClone(sourceZone.rrsets ?? [], source, target);
+    // ADR-0026: GSLB isn't copied; managed names get their original records.
+    const plain = replaceManagedForClone(sourceZone.rrsets ?? [], managed);
+    const rewrittenRRsets = rewriteRRsetsForClone(plain.rrsets, source, target);
 
     let created;
     try {
@@ -126,6 +137,7 @@ export async function POST(request: Request): Promise<Response> {
         kind: created.kind,
         cloneSourceZone: source,
         rrsetCount: rewrittenRRsets.length,
+        ...(plain.replacedNames > 0 ? { gslbNamesClonedAsPlain: plain.replacedNames } : {}),
       },
       request: getRequestContext(hdrs),
     });
@@ -144,6 +156,13 @@ export async function POST(request: Request): Promise<Response> {
         ok: true,
         zone: { name: target, kind: created.kind },
         nextUrl: `/zones/${encodeURIComponent(target)}?server=${encodeURIComponent(selected.slug)}`,
+        ...(plain.replacedNames > 0
+          ? {
+              gslbNote:
+                `GSLB was not copied; ${plain.replacedNames} name(s) got the records ` +
+                "they had before GSLB.",
+            }
+          : {}),
       },
       { status: 201 },
     );

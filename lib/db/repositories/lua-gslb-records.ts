@@ -10,9 +10,14 @@
  */
 
 import "server-only";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { db, type DbExecutor } from "@/lib/db";
-import { luaGslbRecords, type LuaGslbRecordRow, type NewLuaGslbRecordRow } from "@/lib/db/schema";
+import {
+  luaGslbRecords,
+  pdnsServers,
+  type LuaGslbRecordRow,
+  type NewLuaGslbRecordRow,
+} from "@/lib/db/schema";
 import type { HorizonScope } from "./zone-horizons";
 
 function scopeCondition(scope: HorizonScope) {
@@ -58,6 +63,24 @@ export async function listLuaGslbRecordsForScope(scope: HorizonScope): Promise<L
     .from(luaGslbRecords)
     .where(scopeCondition(scope))
     .orderBy(asc(luaGslbRecords.zoneName), asc(luaGslbRecords.name));
+}
+
+/**
+ * Rows that would lose their backend if `server` were deleted or moved to
+ * another group: a standalone server's own rows, or the group's rows when it is
+ * the group's last member.
+ */
+export async function listLuaGslbRecordsStrandedBy(server: {
+  id: string;
+  clusterId: string | null;
+}): Promise<LuaGslbRecordRow[]> {
+  if (server.clusterId === null) return listLuaGslbRecordsForScope({ serverId: server.id });
+  const others = await db
+    .select({ id: pdnsServers.id })
+    .from(pdnsServers)
+    .where(and(eq(pdnsServers.clusterId, server.clusterId), ne(pdnsServers.id, server.id)))
+    .limit(1);
+  return others.length > 0 ? [] : listLuaGslbRecordsForScope({ clusterId: server.clusterId });
 }
 
 /** @throws on a second row for the same (scope, zone, name). */

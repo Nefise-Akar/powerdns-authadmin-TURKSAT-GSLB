@@ -46,6 +46,7 @@ import {
 import { lookupProviderTypeBySlug } from "@/lib/db/repositories/auth-provider-slugs";
 import { encrypt } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
+import { listLuaGslbRecordsStrandedBy } from "@/lib/db/repositories/lua-gslb-records";
 import { appendAudit } from "@/lib/audit/log";
 import { getBackendGateway } from "@/lib/realtime/backend-gateway";
 import { refreshAllBackendsHealth } from "@/lib/realtime/backend-health";
@@ -79,6 +80,21 @@ export interface ProvisioningResult {
    *  filtered out). Covers both OIDC and LDAP mappings - the shape is
    *  identical. */
   unresolvedGroupMappings: Array<{ provider: string; group: string; scope: string }>;
+}
+
+/**
+ * Provisioning stays authoritative about group membership, so unlike the API it
+ * only warns when a regrouped server leaves GSLB rows behind (ADR-0026).
+ */
+async function warnIfRegroupingStrandsGslb(slug: string, clusterId: string | null): Promise<void> {
+  const [current] = await db.select().from(pdnsServers).where(eq(pdnsServers.slug, slug)).limit(1);
+  if (!current || current.clusterId === clusterId) return;
+  const stranded = await listLuaGslbRecordsStrandedBy(current);
+  if (stranded.length === 0) return;
+  logger.warn(
+    { server: slug, names: stranded.map((row) => row.name) },
+    "provisioning.lua-gslb.regroup-strands-records",
+  );
 }
 
 /**
@@ -297,6 +313,7 @@ export async function applyProvisioning(config: ProvisioningConfig): Promise<Pro
         }
         clusterId = id;
       }
+      await warnIfRegroupingStrandsGslb(s.slug, clusterId);
       const rows = await db
         .insert(pdnsServers)
         .values({

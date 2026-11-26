@@ -27,7 +27,16 @@ import { PdnsError, PdnsNotFoundError } from "@/lib/pdns/errors";
 import { canActOnZone } from "@/lib/rbac/zone-permissions";
 import { redact } from "@/lib/errors/redact";
 import { logger } from "@/lib/logger";
-import { ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "@/lib/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  LuaGslbSwitchError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/lib/errors";
+import { isMirrorKind } from "@/lib/pdns/zone-kinds";
+import { withZoneWithoutGslb } from "./gslb/_guard";
 
 const deleteQuerySchema = z.object({
   serverSlug: z.string().optional(),
@@ -79,7 +88,15 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
     const before = await client.getZone(zoneName).catch(() => null);
 
     try {
-      await client.deleteZone(zoneName);
+      // ADR-0026: a zone can't be deleted from under managed names - their rows
+      // and restore snapshots would be stranded. A mirror copy holds none of
+      // that state: the primary's zone does.
+      if (before && isMirrorKind(before.kind)) await client.deleteZone(zoneName);
+      else {
+        await withZoneWithoutGslb(selected, zoneName, "deleting the zone", () =>
+          client.deleteZone(zoneName),
+        );
+      }
     } catch (err) {
       if (err instanceof PdnsNotFoundError) {
         throw new NotFoundError("Zone not found on backend.");
@@ -150,6 +167,9 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
     }
     if (err instanceof ValidationError) {
       return Response.json({ error: err.message, details: err.details }, { status: 400 });
+    }
+    if (err instanceof ConflictError || err instanceof LuaGslbSwitchError) {
+      return Response.json({ error: err.message, details: err.details }, { status: err.status });
     }
     logger.error(
       { err: err instanceof Error ? err.message : "unknown" },

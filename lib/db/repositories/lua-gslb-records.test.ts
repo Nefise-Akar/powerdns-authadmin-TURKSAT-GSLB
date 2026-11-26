@@ -150,6 +150,29 @@ describeDb("lua gslb records (SQLite)", () => {
     expect(await repo.updateLuaGslbRecord(created.id, { state: "active" })).toBeNull();
   });
 
+  it("lists the rows a departing server would strand", async () => {
+    const member = (slug: string) =>
+      insert(
+        `INSERT INTO pdns_servers (id, slug, name, base_url, api_key_encrypted, cluster_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        slug,
+        slug,
+        "http://pdns:8081",
+        "x",
+        clusterId,
+      );
+    const first = member("first");
+    await repo.insertLuaGslbRecord(row({ serverId }, "alone.example.com."));
+    await repo.insertLuaGslbRecord(row({ clusterId }, "group.example.com."));
+
+    const names = async (server: { id: string; clusterId: string | null }) =>
+      (await repo.listLuaGslbRecordsStrandedBy(server)).map((r) => r.name);
+    expect(await names({ id: serverId, clusterId: null })).toContain("alone.example.com.");
+    expect(await names({ id: first, clusterId })).toContain("group.example.com.");
+    member("second");
+    expect(await names({ id: first, clusterId })).toEqual([]);
+  });
+
   it("refuses to delete a backend that still has managed names", async () => {
     await repo.insertLuaGslbRecord(row({ serverId }, "keep.example.com."));
     await repo.insertLuaGslbRecord(row({ clusterId }, "keep.example.com."));

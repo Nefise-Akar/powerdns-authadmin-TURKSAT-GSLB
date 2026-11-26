@@ -13,7 +13,7 @@
  *        - "delete" → DELETE
  *      EXTEND/PRUNE optimization (when supported) lands later this to
  *      shrink the concurrent-edit race window further.
- *   5. Send the PATCH; on success, write one audit row per change with
+ *   5. Send the PATCH (refused for names GSLB manages, ADR-0026); on success, write one audit row per change with
  *      before/after RRset snapshots.
  *   6. NOTIFY secondaries when the zone is Master/Primary (best-effort).
  *   7. Auto-PTR (issue #164): for A/AAAA changes whose `ptr` flag - or, when
@@ -58,6 +58,7 @@ import { patchRRsetsSchema } from "@/lib/validators/rrsets";
 import { isAddressType, type AutoPtrOutcome } from "@/lib/dns/auto-ptr";
 import type { ResolvedAutoPtr } from "@/lib/dns/auto-ptr-setting";
 import { resolveZoneAutoPtr, runAutoPtr, type AutoPtrChange } from "./_auto-ptr";
+import { withGslbRecordGuard } from "../gslb/_guard";
 import { invalidateFleetScan } from "@/app/api/admin/pdns/auto-ptr/_scan";
 import {
   dedupeRecordsByContent,
@@ -282,8 +283,17 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       }
     }
 
+    // ADR-0026: names GSLB manages change only through its own routes. Checked
+    // under the zone lock, so a switch can't slip in before the write.
+    const guarded = input.changes.map((change) => ({
+      name: normalizeName(change.name, zoneName),
+      type: change.type,
+      kind: change.kind,
+    }));
     try {
-      await client.patchZone(zoneName, zonePatchBody(...patches));
+      await withGslbRecordGuard(server, zoneName, guarded, () =>
+        client.patchZone(zoneName, zonePatchBody(...patches)),
+      );
     } catch (err) {
       if (err instanceof PdnsNotFoundError) {
         throw new NotFoundError("Zone not found on backend.");

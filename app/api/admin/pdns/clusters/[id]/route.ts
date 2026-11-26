@@ -24,6 +24,7 @@ import {
 import { updateClusterSchema } from "@/lib/validators/pdns-clusters";
 import { NotFoundError, ValidationError } from "@/lib/errors";
 import { errorResponse } from "@/lib/http/error-response";
+import { assertGroupHasNoGslb } from "@/app/api/admin/pdns/zones/[zoneId]/gslb/_guard";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -120,6 +121,9 @@ export async function DELETE(request: Request, ctx: RouteContext): Promise<Respo
 
     const existing = await findClusterById(id);
     if (!existing) throw new NotFoundError("Cluster not found.");
+
+    // ADR-0026: deleting would strand restore snapshots.
+    await assertGroupHasNoGslb(id);
 
     const hdrs = await headers();
     await db.transaction(async (tx) => {

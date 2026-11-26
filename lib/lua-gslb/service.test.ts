@@ -391,6 +391,13 @@ describe("updateLuaGslb", () => {
     expect(record.snapshot).toEqual(before);
   });
 
+  it("keeps the current TTL when none is given", async () => {
+    const h = await enabled();
+    await updateLuaGslb(h.ports, next);
+    const record = await updateLuaGslb(h.ports, request);
+    expect(record.settings.ttl).toBe(120);
+  });
+
   it("refuses a name that is not managed", async () => {
     expect(await codeOf(updateLuaGslb(harness().ports, next))).toBe("not_enabled");
   });
