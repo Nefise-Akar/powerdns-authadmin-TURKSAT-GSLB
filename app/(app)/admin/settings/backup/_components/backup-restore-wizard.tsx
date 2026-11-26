@@ -306,6 +306,9 @@ function BackupStep({ readOnly, onToast }: { readOnly: boolean; onToast: (text: 
             <Pill>settings</Pill> <Pill>zone_templates</Pill> <Pill>api_tokens</Pill>
           </li>
           <li>
+            <Pill>lua_gslb_records</Pill>
+          </li>
+          <li>
             Last 10,000 <Pill>audit_log</Pill> entries.
           </li>
         </ul>

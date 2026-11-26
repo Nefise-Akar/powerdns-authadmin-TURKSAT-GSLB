@@ -65,8 +65,10 @@ export function CloneZoneButton({ sourceName, serverSlug }: Props) {
         });
         return;
       }
-      const data = result.data as { nextUrl: string };
+      const data = result.data as { nextUrl: string; gslbNote?: string };
       toast({ kind: "success", description: `Cloned to ${target}.` });
+      // GSLB isn't copied; say what the managed names got instead.
+      if (data.gslbNote) toast({ kind: "info", description: data.gslbNote });
       router.push(data.nextUrl);
     } finally {
       setCloning(false);

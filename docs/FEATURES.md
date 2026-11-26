@@ -810,11 +810,14 @@ the audit trail behave identically whichever door the user came through.
 - **What.** A name's A/AAAA records are replaced by one PowerDNS LUA RRset that
   health-checks its addresses (TCP port or HTTP/HTTPS URL) and answers from the
   first priority group that is up. The original records are stored and written
-  back on switch-off; each switch is one PATCH. Server side only: there is no UI
-  yet. Needs PowerDNS 5.1+ with LUA records and LUA record updates enabled on
-  every daemon serving the zone. Managed names are protected from the other write
-  paths, and rows are included in backups.
+  back on switch-off; each switch is one PATCH. The zone page adds, converts,
+  edits and switches off GSLB records, previews the LUA text and shows a managed
+  name as one tagged row (settings only, no up/down state). Needs PowerDNS 5.1+
+  with LUA records and LUA record updates enabled on every daemon serving the
+  zone. Managed names are protected from the other write paths, and rows are
+  included in backups.
 - **Where.** `lib/lua-gslb/`, `app/api/admin/pdns/zones/[zoneId]/gslb/`,
+  `app/(app)/zones/[zoneId]/_components/gslb/`, `components/domain/gslb-rows.ts`,
   `lib/db/repositories/lua-gslb-records.ts`. Audit: `lua-gslb.enable`, `.update`,
   `.disable`, `.forget`, plus the usual `record.*` rows.
 - **How.** `record.create`, `record.update` and `record.delete` on the zone. API,

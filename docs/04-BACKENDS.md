@@ -183,12 +183,35 @@ Group the hidden primary and its public nodes together so the group renders as
 
 The panel can balance a name over a set of addresses with health checks, using
 PowerDNS's own [LUA records](https://doc.powerdns.com/authoritative/lua-records/).
-This release has the server side only (the API below); there is no UI yet. The
-design is [ADR-0026](./adr/0026-lua-record-gslb.md).
+Use it from the zone page or through the API below. The design is
+[ADR-0026](./adr/0026-lua-record-gslb.md).
 
 Switching GSLB on replaces the name's A/AAAA records with one LUA record and
 keeps the originals. Switching it off writes them back, TTL and comments
 included. Both happen in a single PATCH.
+
+### On the zone page
+
+On a zone's **Records** tab:
+
+- **Add GSLB record** (above the table) or **To GSLB** on an A/AAAA row. Converting
+  fills the primary group with the name's enabled addresses and keeps the current
+  records for later.
+- A managed name shows as one row tagged **GSLB**, with the check, the answer
+  method and the address groups. The panel shows no up/down state: only PowerDNS
+  knows it.
+- **Edit GSLB settings** and **Switch off GSLB** are on that row. Switching off
+  lists the records that come back.
+- A row marked "not confirmed" is a half-done change: **Retry**, or switch off.
+- If the records were changed outside GSLB, switching off asks before
+  overwriting them. **Advanced** offers to delete only the panel's entry.
+
+The dialog previews the LUA record it will write. "If everything is down" starts
+at **Answer with the primary group** (`backupSelector='all'`).
+
+Managing GSLB needs `record.create`, `record.update` and `record.delete` on the
+zone; without them the rows are visible and locked. When the backend can't take
+GSLB the page says why, and only switching off stays available.
 
 ### Requirements
 
@@ -215,7 +238,8 @@ hosts the zone, and refuses to switch on or change a record otherwise.
   restart, and when a name hasn't been queried for
   `lua-health-checks-expire-delay` (one hour by default). With
   `backupSelector='empty'` clients get an empty answer in that window, which
-  resolvers may cache. `backupSelector='all'` is the recommended choice.
+  resolvers may cache. `backupSelector='all'` is the recommended choice and the
+  dialog's default.
   `'empty'` together with `failOnIncompleteCheck` (SERVFAIL until the first check
   completes) is a lab-verified alternative.
 - **HTTPS checks don't verify certificates.** An expired, self-signed or

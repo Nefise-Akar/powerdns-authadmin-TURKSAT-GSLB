@@ -11,8 +11,8 @@ boot.
 
 ### Added
 
-- **GSLB with PowerDNS LUA records (server side, no UI yet).**
-  `/api/admin/pdns/zones/{zone}/gslb` switches a name's A/AAAA records to a
+- **GSLB with PowerDNS LUA records.** From a zone's Records tab, or
+  `/api/admin/pdns/zones/{zone}/gslb`, switch a name's A/AAAA records to a
   health-checked LUA record and back, restoring the originals. Needs PowerDNS
   5.1+ with `enable-lua-records` and `enable-lua-record-updates=yes` on every
   daemon serving the zone. Read the

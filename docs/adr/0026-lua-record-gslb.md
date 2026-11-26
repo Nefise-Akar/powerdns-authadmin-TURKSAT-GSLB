@@ -68,8 +68,8 @@ is PowerDNS's (below).
 - **Empty-answer window.** Until the first health check completes, every address counts as down and
   `backupSelector` applies: at switch-on, after the check changes, after a restart and after
   `lua-health-checks-expire-delay` without queries. With `backupSelector='empty'` that is an empty
-  answer, which may be cached. The future UI will recommend `backupSelector='all'`; its default is
-  still to be decided. `backupSelector='empty'` with `failOnIncompleteCheck='true'` is a lab-verified
+  answer, which may be cached. The UI defaults to `backupSelector='all'` and warns when `'empty'`
+  is chosen. `backupSelector='empty'` with `failOnIncompleteCheck='true'` is a lab-verified
   alternative.
 - HTTPS checks do not verify certificates (from the PowerDNS source; not tested in the lab).
 - Header values are visible wherever the record, the audit log or a backup is.
@@ -80,7 +80,12 @@ is PowerDNS's (below).
 - A restore of the app database changes nothing in PowerDNS.
 
 Lab-verified on 5.1.5: the generated option forms, the single-PATCH swap in both directions, and the
-AXFR transfer above. The UI is a separate piece of work.
+AXFR transfer above.
+
+**The UI** is part of the zone page's Records tab. It loads the stored rows on the server, shows a
+managed name as one row, locks the edits the server would refuse and runs the same settings check
+and generator in the browser for validation and preview. Zod is made jitless there so the CSP does
+not report its eval probe.
 
 ## References
 
