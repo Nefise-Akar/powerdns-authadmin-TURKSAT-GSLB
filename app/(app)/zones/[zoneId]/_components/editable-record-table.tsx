@@ -78,12 +78,17 @@ import { GslbSummary, GslbTag } from "@/components/domain/gslb-summary";
 import {
   filterTypesOf,
   gslbLockReason,
+  gslbUnavailableReason,
   managedNames,
   mergeGslbRows,
   type GslbContext,
   type WithGslb,
 } from "@/components/domain/gslb-rows";
 import { guardedChangeMessage } from "@/lib/lua-gslb/guard";
+import type { LuaGslbRecordView } from "@/lib/lua-gslb/types";
+import { GslbDisableDialog } from "./gslb/gslb-disable-dialog";
+import { GslbRowActions } from "./gslb/gslb-row-actions";
+import { useGslbRetry } from "./gslb/use-gslb-retry";
 import { GslbNotice } from "./gslb/gslb-notice";
 import { LockedActions } from "./gslb/locked-actions";
 
@@ -385,6 +390,9 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
   const isLockedRow = (row: TableRow): boolean =>
     gslbLockReason(row, managed) !== null || isApexNsLocked(row);
 
+  const gslbRetry = useGslbRetry(props.zoneIdEncoded, props.serverSlug);
+  const [switchingOff, setSwitchingOff] = useState<LuaGslbRecordView | null>(null);
+
   // If the row under inline edit vanished (saved, deleted elsewhere, zone
   // reloaded), drop the strip rather than keep a draft nothing anchors to.
   useEffect(() => {
@@ -495,6 +503,22 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
         meta: { className: "w-[14%] text-right" },
         cell: (ctx) => {
           const row = ctx.row.original;
+          const record = row.gslb;
+          if (record && props.gslb) {
+            return (
+              <GslbRowActions
+                record={record}
+                canManage={props.gslb.canManage}
+                unavailable={gslbUnavailableReason(props.gslb)}
+                retrying={gslbRetry.retrying === record.name}
+                onRetry={() => void gslbRetry.retry(record)}
+                onSwitchOff={() => {
+                  closeInline();
+                  setSwitchingOff(record);
+                }}
+              />
+            );
+          }
           const gslbReason = gslbLockReason(row, managed);
           if (gslbReason) return <LockedActions reason={gslbReason} />;
           if (isApexNsLocked(row)) {
@@ -557,7 +581,9 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     props.canDelete,
     props.canUpdateApexNs,
     props.zoneName,
+    props.gslb,
     managed,
+    gslbRetry.retrying,
     showActions,
     reverseZone,
     ptrLinksVersion,
@@ -1061,6 +1087,23 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
       {showActions ? (
         <ShortcutLegend canCreate={props.canCreate} canDelete={props.canDelete} />
+      ) : null}
+
+      {switchingOff ? (
+        <GslbDisableDialog
+          record={switchingOff}
+          displayName={displayName(switchingOff.name, props.zoneName) || "@"}
+          liveRecords={nonSoa
+            .filter(
+              (rr) =>
+                rr.name.toLowerCase() === switchingOff.name &&
+                (rr.type === "A" || rr.type === "AAAA"),
+            )
+            .flatMap((rr) => rr.records.map((r) => ({ type: rr.type, ...r })))}
+          zoneIdEncoded={props.zoneIdEncoded}
+          serverSlug={props.serverSlug}
+          onClose={() => setSwitchingOff(null)}
+        />
       ) : null}
 
       {/* Editor dialog ====================================================== */}
