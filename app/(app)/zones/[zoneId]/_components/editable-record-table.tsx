@@ -74,6 +74,18 @@ import { Switch } from "@/components/ui/switch";
 import { buttonClass, iconButtonClass } from "@/components/ui/button";
 import { Field, inputClass, textareaClass } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
+import { GslbSummary, GslbTag } from "@/components/domain/gslb-summary";
+import {
+  filterTypesOf,
+  gslbLockReason,
+  managedNames,
+  mergeGslbRows,
+  type GslbContext,
+  type WithGslb,
+} from "@/components/domain/gslb-rows";
+import { guardedChangeMessage } from "@/lib/lua-gslb/guard";
+import { GslbNotice } from "./gslb/gslb-notice";
+import { LockedActions } from "./gslb/locked-actions";
 
 interface RecordValue {
   content: string;
@@ -90,6 +102,8 @@ interface RRsetView {
 }
 
 /** Flattened single-value row - what the table renders. */
+type TableRow = WithGslb<RecordRow>;
+
 interface RecordRow {
   name: string;
   type: string;
@@ -133,6 +147,11 @@ interface EditableRecordTableProps {
   /** Show PTR / forward cross-link chips (the opt-in Reverse DNS checks). */
   reverseDnsLinks: boolean;
   autoPtr: ResolvedAutoPtr;
+  /**
+   * LUA-record GSLB (ADR-0026). Absent for someone who may not see it; the
+   * table then renders exactly as without GSLB.
+   */
+  gslb?: GslbContext | null;
 }
 
 interface EditorState {
@@ -224,7 +243,12 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
   const nonSoaRef = useRef(nonSoa);
   nonSoaRef.current = nonSoa;
 
-  const rows = useMemo(() => flattenRrsetsToRows(nonSoa, props.zoneName), [nonSoa, props.zoneName]);
+  const gslbRecords = props.gslb?.records;
+  const managed = useMemo(() => managedNames(gslbRecords ?? []), [gslbRecords]);
+  const rows = useMemo<TableRow[]>(
+    () => mergeGslbRows(flattenRrsetsToRows(nonSoa, props.zoneName), gslbRecords ?? []),
+    [nonSoa, props.zoneName, gslbRecords],
+  );
 
   // Record-type filter. A type that disappears (its last record deleted)
   // falls back to showing everything rather than an empty table.
@@ -232,14 +256,15 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
   const typeCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) {
-      counts.set(row.type, (counts.get(row.type) ?? 0) + 1);
+      for (const type of filterTypesOf(row)) counts.set(type, (counts.get(type) ?? 0) + 1);
     }
     return [...counts].sort(([a], [b]) => compareTypes(a, b));
   }, [rows]);
   const activeType =
     typeFilter !== null && typeCounts.some(([type]) => type === typeFilter) ? typeFilter : null;
   const shownRows = useMemo(
-    () => (activeType === null ? rows : rows.filter((row) => row.type === activeType)),
+    () =>
+      activeType === null ? rows : rows.filter((row) => filterTypesOf(row).includes(activeType)),
     [rows, activeType],
   );
 
@@ -352,9 +377,13 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
    * same classifier the RRset route does, so the lock and the 403 can't
    * drift apart.
    */
-  const isLockedRow = (row: { name: string; type: string }): boolean =>
+  const isApexNsLocked = (row: { name: string; type: string }): boolean =>
     !props.canUpdateApexNs &&
     protectedRRsetPermission(row.name, row.type, props.zoneName) === "record.update.apex-ns";
+
+  /** Rows no ordinary edit may touch: GSLB's, and the apex NS without its permission. */
+  const isLockedRow = (row: TableRow): boolean =>
+    gslbLockReason(row, managed) !== null || isApexNsLocked(row);
 
   // If the row under inline edit vanished (saved, deleted elsewhere, zone
   // reloaded), drop the strip rather than keep a draft nothing anchors to.
@@ -381,8 +410,8 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.canCreate]);
 
-  const columns = useMemo<Array<ColumnDef<RecordRow, unknown>>>(() => {
-    const base: Array<ColumnDef<RecordRow, unknown>> = [
+  const columns = useMemo<Array<ColumnDef<TableRow, unknown>>>(() => {
+    const base: Array<ColumnDef<TableRow, unknown>> = [
       {
         id: "name",
         accessorFn: (row) => displayName(row.name, props.zoneName) || "@",
@@ -393,7 +422,12 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
       {
         accessorKey: "type",
         header: "Type",
-        cell: (ctx) => <span className="text-xs font-medium">{ctx.getValue<string>()}</span>,
+        cell: (ctx) =>
+          ctx.row.original.gslb ? (
+            <GslbTag />
+          ) : (
+            <span className="text-xs font-medium">{ctx.getValue<string>()}</span>
+          ),
         meta: { className: "w-[8%]" },
       },
       {
@@ -408,6 +442,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
         header: "Value",
         cell: (ctx) => {
           const row = ctx.row.original;
+          if (row.gslb) return <GslbSummary record={row.gslb} />;
           return (
             <span
               className={`block font-mono text-xs break-all ${row.disabled ? "text-muted-foreground line-through" : ""}`}
@@ -460,7 +495,9 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
         meta: { className: "w-[14%] text-right" },
         cell: (ctx) => {
           const row = ctx.row.original;
-          if (isLockedRow(row)) {
+          const gslbReason = gslbLockReason(row, managed);
+          if (gslbReason) return <LockedActions reason={gslbReason} />;
+          if (isApexNsLocked(row)) {
             return (
               <span
                 className="text-muted-foreground text-xs"
@@ -520,6 +557,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     props.canDelete,
     props.canUpdateApexNs,
     props.zoneName,
+    managed,
     showActions,
     reverseZone,
     ptrLinksVersion,
@@ -552,7 +590,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
    * is in progress its TTL / value / disabled edits carry over, so "I need
    * to rename this too" doesn't throw away what was already typed.
    */
-  function openEdit(row: RecordRow) {
+  function openEdit(row: TableRow) {
     if (isLockedRow(row)) return;
     const draft = inline && rowKey(inline.row) === rowKey(row) ? inline : null;
     setInline(null);
@@ -575,7 +613,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     });
   }
 
-  function openInline(row: RecordRow) {
+  function openInline(row: TableRow) {
     if (isLockedRow(row) || !props.canUpdate) return;
     setInlineError(null);
     setInline({
@@ -592,7 +630,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     setInlineError(null);
   }
 
-  async function handleDeleteRow(row: RecordRow) {
+  async function handleDeleteRow(row: TableRow) {
     if (isLockedRow(row)) return;
     const syncPtr = isAddressType(row.type) && props.autoPtr.enabled;
     const ok = await confirm({
@@ -708,7 +746,13 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     // check the changes the edit actually produces rather than the form's
     // target alone. The RRset route rejects the same set - this just says
     // so before the operator has staged a diff.
-    if (changes.some((c) => isLockedRow(c))) {
+    const gslbMessage = guardedChangeMessage(
+      props.zoneName.toLowerCase(),
+      changes.map((c) => ({ name: c.name.toLowerCase(), type: c.type, kind: c.kind })),
+      [...managed],
+    );
+    if (gslbMessage) return gslbMessage;
+    if (changes.some((c) => isApexNsLocked(c))) {
       return "The apex NS records are this zone's delegation and need the record.update.apex-ns permission.";
     }
 
@@ -871,7 +915,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
    * typed inside the inline strip never reach here - the strip is its own
    * row.
    */
-  function rowProps(row: RecordRow): RowProps {
+  function rowProps(row: TableRow): RowProps {
     const editable = showActions && !isLockedRow(row);
     const editing = inline !== null && rowKey(inline.row) === rowKey(row);
     return {
@@ -957,6 +1001,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
   return (
     <div className="space-y-3">
+      {props.gslb ? <GslbNotice context={props.gslb} /> : null}
       <div className="flex flex-wrap items-center gap-3">
         {typeCounts.length > 1 ? (
           <SelectMenu

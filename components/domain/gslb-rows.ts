@@ -163,3 +163,29 @@ export function convertBlockReason(input: {
     })
   );
 }
+
+export interface BaseRRset {
+  name: string;
+  type: string;
+  ttl: number;
+  records: Array<{ content: string; disabled?: boolean }>;
+}
+
+/** The read-only table's version of {@link mergeGslbRows}, one entry per RRset. */
+export function mergeGslbRRsets<RRset extends BaseRRset>(
+  rrsets: readonly RRset[],
+  records: readonly LuaGslbRecordView[],
+): Array<WithGslb<RRset | BaseRRset>> {
+  if (records.length === 0) return [...rrsets];
+  const names = managedNames(records);
+  return [
+    ...rrsets.filter((rr) => !(rr.type === "LUA" && names.has(rr.name.toLowerCase()))),
+    ...records.map((record) => ({
+      name: record.name,
+      type: GSLB_ROW_TYPE,
+      ttl: record.ttl,
+      records: record.config.groups.flat().map((content) => ({ content })),
+      gslb: record,
+    })),
+  ];
+}

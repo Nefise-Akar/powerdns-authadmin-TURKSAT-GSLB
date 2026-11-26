@@ -53,6 +53,7 @@ import { parseSoaContent, type SoaFields } from "@/lib/validators/soa";
 import { History, Lock } from "lucide-react";
 import { RecordTable } from "@/components/domain/record-table";
 import { EditableRecordTable } from "./_components/editable-record-table";
+import { loadGslbContext } from "./_lib/gslb-context";
 import { SoaPanel } from "./_components/soa-panel";
 import { ZoneSettingsPanel } from "./_components/zone-settings-panel";
 import { ZoneDangerZone } from "./_components/zone-danger-zone";
@@ -405,6 +406,16 @@ export default async function ZoneDetailPage({ params, searchParams }: PageProps
                     ? "sync"
                     : "records";
 
+  // LUA-record GSLB (ADR-0026), for anyone who edits or reads the records.
+  const gslb =
+    tab === "records" && (canEdit || zoneCan("record.read"))
+      ? await loadGslbContext({
+          server: selected,
+          zone,
+          canManage: canCreate && canUpdate && canDelete,
+        })
+      : null;
+
   // All four post-zone fetches run in parallel - audit query, last
   // edit lookup, and the live sync probe to every secondary. Now we
   // know primary's serial so the sync probe returns valid verdicts.
@@ -535,9 +546,11 @@ export default async function ZoneDetailPage({ params, searchParams }: PageProps
               defaultTtl={defaultTtl}
               autoPtr={autoPtr}
               reverseDnsLinks={optionalFeatures.reverseDns}
+              gslb={gslb}
             />
           ) : (
             <RecordTable
+              gslb={gslb}
               reverseDnsLinks={optionalFeatures.reverseDns}
               zoneName={zone.name}
               rrsets={nonSoaRrsets.map((rr) => ({

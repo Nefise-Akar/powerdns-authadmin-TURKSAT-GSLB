@@ -9,6 +9,7 @@ import {
   gslbUnavailableReason,
   managedNames,
   mergeGslbRows,
+  mergeGslbRRsets,
   stateLabel,
   type BaseRow,
   type GslbContext,
@@ -97,6 +98,18 @@ describe("mergeGslbRows", () => {
 
   it("leaves the rows alone without managed names", () => {
     expect(mergeGslbRows(rows, [])).toEqual(rows);
+  });
+});
+
+describe("mergeGslbRRsets", () => {
+  it("swaps a managed name's LUA RRset for one GSLB entry", () => {
+    const rrsets = [
+      { name: "www.example.com.", type: "LUA", ttl: 30, records: [{ content: 'A "…"' }] },
+      { name: "www.example.com.", type: "TXT", ttl: 30, records: [{ content: '"x"' }] },
+    ];
+    const merged = mergeGslbRRsets(rrsets, [record]);
+    expect(merged.map((rr) => rr.type)).toEqual(["TXT", "GSLB"]);
+    expect(merged[1]!.records.map((r) => r.content)).toContain("2001:db8::1");
   });
 });
 

@@ -22,6 +22,9 @@ import {
   usePtrLinks,
 } from "@/components/domain/ptr-links";
 import { isReverseZone } from "@/lib/dns/zone-kind";
+import { GslbSummary, GslbTag } from "./gslb-summary";
+import { mergeGslbRRsets, type GslbContext } from "./gslb-rows";
+import type { LuaGslbRecordView } from "@/lib/lua-gslb/types";
 
 // UI-local shape of an RRset for display. Mirrors the relevant fields of
 // `PdnsZoneDetail.rrsets[number]` from `lib/pdns/types`, redeclared here
@@ -35,6 +38,8 @@ interface RRset {
   records: Array<{ content: string; disabled?: boolean }>;
   /** Rrset-level comments (PDNS attaches them to the rrset, not per record). */
   comments?: Array<{ content?: string }>;
+  /** Set on the entry that stands for a GSLB-managed name. */
+  gslb?: LuaGslbRecordView;
 }
 
 interface RecordTableProps {
@@ -45,15 +50,27 @@ interface RecordTableProps {
   serverSlug: string;
   /** Show PTR / forward cross-link chips (the opt-in Reverse DNS checks). */
   reverseDnsLinks: boolean;
+  /** LUA-record GSLB (ADR-0026), shown but never actionable here. */
+  gslb?: GslbContext | null;
 }
 
 const ADDRESS_TYPES = new Set(["A", "AAAA"]);
 
-export function RecordTable({ zoneName, rrsets, serverSlug, reverseDnsLinks }: RecordTableProps) {
+export function RecordTable({
+  zoneName,
+  rrsets,
+  serverSlug,
+  reverseDnsLinks,
+  gslb,
+}: RecordTableProps) {
   // SOA is intentionally hidden from the records table - operators see and
   // edit it through the SOA panel above instead.
   const nonSoa = useMemo(() => rrsets.filter((rr) => rr.type !== "SOA"), [rrsets]);
-  const sorted = useMemo(() => sortRRsets(nonSoa, zoneName), [nonSoa, zoneName]);
+  const gslbRecords = gslb?.records;
+  const sorted = useMemo(
+    () => sortRRsets(mergeGslbRRsets(nonSoa, gslbRecords ?? []), zoneName),
+    [nonSoa, zoneName, gslbRecords],
+  );
 
   // Reverse-DNS cross-links: PTR state for A/AAAA rows on a forward zone, the
   // forward names for PTR rows on a reverse zone. Skipped when no row could
@@ -80,7 +97,12 @@ export function RecordTable({ zoneName, rrsets, serverSlug, reverseDnsLinks }: R
       {
         accessorKey: "type",
         header: "Type",
-        cell: (ctx) => <span className="text-xs font-medium">{ctx.getValue<string>()}</span>,
+        cell: (ctx) =>
+          ctx.row.original.gslb ? (
+            <GslbTag />
+          ) : (
+            <span className="text-xs font-medium">{ctx.getValue<string>()}</span>
+          ),
         meta: { className: "w-[8%]" },
       },
       {
@@ -95,37 +117,40 @@ export function RecordTable({ zoneName, rrsets, serverSlug, reverseDnsLinks }: R
           row.records.map((r) => `${r.disabled ? "!" : ""}${r.content}`).join(" "),
         header: "Content",
         enableSorting: false,
-        cell: (ctx) => (
-          <ul className="space-y-1 font-mono text-xs">
-            {ctx.row.original.records.map((record, idx) => (
-              <li
-                key={idx}
-                className={`break-all ${
-                  record.disabled ? "text-muted-foreground line-through" : ""
-                }`}
-              >
-                {record.content}
-                {record.disabled ? (
-                  <span className="bg-tag text-mono-xs text-tag-foreground ml-2 inline-flex h-5 items-center rounded-sm px-1.5 font-mono whitespace-nowrap">
-                    disabled
-                  </span>
-                ) : null}
-                {!reverse && ADDRESS_TYPES.has(ctx.row.original.type) ? (
-                  <AddressPtrChip
-                    link={lookupAddressLink(ptrLinks, record.content)}
-                    recordName={ctx.row.original.name}
-                  />
-                ) : null}
-                {reverse && ctx.row.original.type === "PTR" && idx === 0 ? (
-                  <OwnerPtrChip
-                    link={lookupOwnerLink(ptrLinks, ctx.row.original.name)}
-                    ownerName={ctx.row.original.name}
-                  />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ),
+        cell: (ctx) =>
+          ctx.row.original.gslb ? (
+            <GslbSummary record={ctx.row.original.gslb} />
+          ) : (
+            <ul className="space-y-1 font-mono text-xs">
+              {ctx.row.original.records.map((record, idx) => (
+                <li
+                  key={idx}
+                  className={`break-all ${
+                    record.disabled ? "text-muted-foreground line-through" : ""
+                  }`}
+                >
+                  {record.content}
+                  {record.disabled ? (
+                    <span className="bg-tag text-mono-xs text-tag-foreground ml-2 inline-flex h-5 items-center rounded-sm px-1.5 font-mono whitespace-nowrap">
+                      disabled
+                    </span>
+                  ) : null}
+                  {!reverse && ADDRESS_TYPES.has(ctx.row.original.type) ? (
+                    <AddressPtrChip
+                      link={lookupAddressLink(ptrLinks, record.content)}
+                      recordName={ctx.row.original.name}
+                    />
+                  ) : null}
+                  {reverse && ctx.row.original.type === "PTR" && idx === 0 ? (
+                    <OwnerPtrChip
+                      link={lookupOwnerLink(ptrLinks, ctx.row.original.name)}
+                      ownerName={ctx.row.original.name}
+                    />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ),
         meta: { className: "w-[34%]" },
       },
       {
