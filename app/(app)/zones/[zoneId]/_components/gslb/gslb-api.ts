@@ -6,7 +6,7 @@
  */
 
 import { apiFetch } from "@/lib/client/api-fetch";
-import type { LuaGslbError } from "@/lib/lua-gslb/types";
+import type { LuaGslbError, LuaGslbRecordView } from "@/lib/lua-gslb/types";
 
 export interface GslbFailure {
   /** 0 when the request never got an answer. */
@@ -99,4 +99,19 @@ export async function gslbRequest<T = unknown>(
     errors: Array.isArray(details?.errors) ? (details.errors as LuaGslbError[]) : fieldErrors,
     families: Array.isArray(details?.families) ? (details.families as string[]) : [],
   });
+}
+
+/**
+ * The request that repeats an unconfirmed switch-on or update. A switch-off has
+ * none: it goes through the switch-off dialog.
+ */
+export function retryRequest(
+  record: LuaGslbRecordView,
+): { method: "POST" | "PATCH"; body: { name: string; ttl: number; config: unknown } } | null {
+  if (record.state === "enabling") {
+    return { method: "POST", body: { name: record.name, ttl: record.ttl, config: record.config } };
+  }
+  if (record.state !== "updating") return null;
+  const { ttl, config } = record.pending ?? record;
+  return { method: "PATCH", body: { name: record.name, ttl, config } };
 }

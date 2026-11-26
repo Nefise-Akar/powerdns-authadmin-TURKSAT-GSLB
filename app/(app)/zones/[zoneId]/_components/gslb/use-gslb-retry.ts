@@ -11,8 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useDialog } from "@/components/ui/dialog";
 import type { LuaGslbRecordView } from "@/lib/lua-gslb/types";
-import { failureTitle, gslbRequest, gslbUrl } from "./gslb-api";
-import { retryRequest } from "./gslb-form";
+import { failureTitle, gslbRequest, gslbUrl, retryRequest } from "./gslb-api";
 
 export function useGslbRetry(zoneIdEncoded: string, serverSlug: string) {
   const router = useRouter();

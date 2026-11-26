@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { failureTitle, gslbRequest, gslbUrl } from "./gslb-api";
+import type { LuaGslbConfig, LuaGslbRecordView } from "@/lib/lua-gslb/types";
+import { failureTitle, gslbRequest, gslbUrl, retryRequest } from "./gslb-api";
+
+const NAME = "www.example.com.";
+const config: LuaGslbConfig = {
+  check: { type: "tcp", port: 443 },
+  groups: [["10.0.0.1"]],
+  selector: "all",
+  backupSelector: "all",
+};
 
 function answer(status: number, body: unknown) {
   const fetch = vi.fn((_input: unknown, _init?: RequestInit) =>
@@ -56,5 +65,35 @@ describe("helpers", () => {
     expect(failureTitle({ ...failure, code: "pdns_state_unknown" })).toBe("Not confirmed");
     expect(failureTitle({ ...failure, status: 403, code: null })).toBe("Not allowed");
     expect(failureTitle({ ...failure, code: "something" })).toBe("Request failed");
+  });
+});
+
+describe("retryRequest", () => {
+  const record: LuaGslbRecordView = {
+    name: NAME,
+    state: "enabling",
+    ttl: 60,
+    config,
+    snapshot: [],
+  };
+
+  it("repeats an unconfirmed switch-on with POST", () => {
+    expect(retryRequest(record)).toEqual({
+      method: "POST",
+      body: { name: NAME, ttl: 60, config },
+    });
+  });
+
+  it("repeats an unconfirmed update with the pending settings", () => {
+    const pending = { ttl: 90, config: { ...config, selector: "random" as const } };
+    expect(retryRequest({ ...record, state: "updating", pending })).toEqual({
+      method: "PATCH",
+      body: { name: NAME, ...pending },
+    });
+  });
+
+  it("has nothing to repeat for a switch-off or an active record", () => {
+    expect(retryRequest({ ...record, state: "disabling" })).toBeNull();
+    expect(retryRequest({ ...record, state: "active" })).toBeNull();
   });
 });

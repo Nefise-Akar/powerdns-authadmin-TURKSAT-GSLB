@@ -128,8 +128,20 @@ describe("editable record table with GSLB", () => {
     const reason = document.getElementById(edit.getAttribute("aria-describedby")!)!;
     expect(reason.textContent).toContain("managed by GSLB");
     expect(button(managed, "Delete")!.getAttribute("aria-disabled")).toBe("true");
-    // Not reachable by the row keyboard model either.
+    // Reachable by keyboard: Enter / E open its settings.
+    expect(managed.tabIndex).toBe(0);
+  });
+
+  it("opens no ordinary editor for a GSLB row from the keyboard", () => {
+    renderEditable(context({ canManage: false, capability: null }));
+    const managed = row("GSLB", "TCP 443")!;
     expect(managed.tabIndex).toBe(-1);
+    act(() => {
+      for (const key of ["Enter", "e", "Delete"]) {
+        managed.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      }
+    });
+    expect(document.querySelector("[role=dialog]")).toBeNull();
   });
 
   it("leaves other types at the name and other names editable", () => {

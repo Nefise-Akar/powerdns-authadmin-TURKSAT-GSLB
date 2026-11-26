@@ -34,7 +34,7 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 import { MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { Dialog, useDialog } from "@/components/ui/dialog";
@@ -76,6 +76,7 @@ import { Field, inputClass, textareaClass } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { GslbSummary, GslbTag } from "@/components/domain/gslb-summary";
 import {
+  convertBlockReason,
   filterTypesOf,
   gslbLockReason,
   gslbUnavailableReason,
@@ -86,11 +87,18 @@ import {
 } from "@/components/domain/gslb-rows";
 import { guardedChangeMessage } from "@/lib/lua-gslb/guard";
 import type { LuaGslbRecordView } from "@/lib/lua-gslb/types";
+import { ConvertButton } from "./gslb/convert-button";
 import { GslbDisableDialog } from "./gslb/gslb-disable-dialog";
+import type { GslbDialogTarget } from "./gslb/gslb-record-dialog";
 import { GslbRowActions } from "./gslb/gslb-row-actions";
 import { useGslbRetry } from "./gslb/use-gslb-retry";
 import { GslbNotice } from "./gslb/gslb-notice";
 import { LockedActions } from "./gslb/locked-actions";
+
+// Loaded on first use: it brings the validator and the generator with it.
+const GslbRecordDialog = lazy(async () => ({
+  default: (await import("./gslb/gslb-record-dialog")).GslbRecordDialog,
+}));
 
 interface RecordValue {
   content: string;
@@ -391,6 +399,13 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     gslbLockReason(row, managed) !== null || isApexNsLocked(row);
 
   const gslbRetry = useGslbRetry(props.zoneIdEncoded, props.serverSlug);
+  const [gslbDialog, setGslbDialog] = useState<GslbDialogTarget | null>(null);
+  const openGslbDialog = (target: GslbDialogTarget) => {
+    closeInline();
+    setGslbDialog(target);
+  };
+  const gslbManager = props.gslb?.canManage ? props.gslb : null;
+  const gslbBlocked = gslbManager ? gslbUnavailableReason(gslbManager) : null;
   const [switchingOff, setSwitchingOff] = useState<LuaGslbRecordView | null>(null);
 
   // If the row under inline edit vanished (saved, deleted elsewhere, zone
@@ -511,6 +526,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
                 canManage={props.gslb.canManage}
                 unavailable={gslbUnavailableReason(props.gslb)}
                 retrying={gslbRetry.retrying === record.name}
+                onEdit={() => openGslbDialog({ mode: "edit", record })}
                 onRetry={() => void gslbRetry.retry(record)}
                 onSwitchOff={() => {
                   closeInline();
@@ -555,6 +571,21 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
                   <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
                 </button>
               ) : null}
+              {gslbManager && isAddressType(row.type) ? (
+                <ConvertButton
+                  name={row.name}
+                  blocked={convertBlockReason({
+                    context: gslbManager,
+                    zoneName: props.zoneName,
+                    name: row.name,
+                    // Through the ref: the memoized cell can be older than the props.
+                    rrsets: nonSoaRef.current,
+                  })}
+                  onConvert={() =>
+                    openGslbDialog({ mode: "convert", name: row.name.toLowerCase() })
+                  }
+                />
+              ) : null}
               {props.canDelete ? (
                 <button
                   type="button"
@@ -583,6 +614,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
     props.zoneName,
     props.gslb,
     managed,
+    nonSoa,
     gslbRetry.retrying,
     showActions,
     reverseZone,
@@ -942,6 +974,25 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
    * row.
    */
   function rowProps(row: TableRow): RowProps {
+    // A GSLB row answers Enter / E with its settings; there is nothing to delete.
+    const record = row.gslb;
+    if (record) {
+      const opens = gslbManager !== null && gslbBlocked === null && record.state !== "disabling";
+      return {
+        tabIndex: opens ? 0 : -1,
+        onKeyDown: (e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            focusSiblingRow(e.currentTarget, e.key === "ArrowDown" ? 1 : -1);
+          } else if (opens && (e.key === "Enter" || e.key === "e" || e.key === "E")) {
+            if (e.ctrlKey || e.metaKey) return;
+            e.preventDefault();
+            openGslbDialog({ mode: "edit", record });
+          }
+        },
+      };
+    }
     const editable = showActions && !isLockedRow(row);
     const editing = inline !== null && rowKey(inline.row) === rowKey(row);
     return {
@@ -1041,11 +1092,25 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
             className="w-44"
           />
         ) : null}
+        {gslbManager ? (
+          <button
+            type="button"
+            onClick={gslbBlocked ? undefined : () => openGslbDialog({ mode: "add" })}
+            aria-disabled={gslbBlocked ? "true" : undefined}
+            title={gslbBlocked ?? undefined}
+            className={buttonClass({
+              className: `ml-auto w-full sm:w-auto ${gslbBlocked ? "cursor-not-allowed opacity-45" : ""}`,
+            })}
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add GSLB record
+          </button>
+        ) : null}
         {props.canCreate ? (
           <button
             type="button"
             onClick={openCreate}
-            className={`${createCtaClass} ml-auto`}
+            className={`${createCtaClass} ${gslbManager ? "" : "ml-auto"}`}
             aria-keyshortcuts="n"
             title="Add record (N)"
           >
@@ -1087,6 +1152,20 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
       {showActions ? (
         <ShortcutLegend canCreate={props.canCreate} canDelete={props.canDelete} />
+      ) : null}
+
+      {gslbDialog && props.gslb ? (
+        <Suspense fallback={null}>
+          <GslbRecordDialog
+            target={gslbDialog}
+            zoneName={props.zoneName.toLowerCase()}
+            rrsets={nonSoa}
+            context={props.gslb}
+            zoneIdEncoded={props.zoneIdEncoded}
+            serverSlug={props.serverSlug}
+            onClose={() => setGslbDialog(null)}
+          />
+        </Suspense>
       ) : null}
 
       {switchingOff ? (

@@ -21,6 +21,7 @@ interface Props {
   /** Why writing is impossible on this backend or zone, or null. */
   unavailable: string | null;
   retrying: boolean;
+  onEdit: () => void;
   onRetry: () => void;
   onSwitchOff: () => void;
 }
@@ -30,6 +31,7 @@ export function GslbRowActions({
   canManage,
   unavailable,
   retrying,
+  onEdit,
   onRetry,
   onSwitchOff,
 }: Props) {
@@ -46,6 +48,18 @@ export function GslbRowActions({
           className={LINK}
         >
           Retry
+        </button>
+      ) : null}
+      {canManage && state !== "disabling" ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={unavailable !== null}
+          title={unavailable ?? undefined}
+          aria-label={`Edit GSLB settings for ${name}`}
+          className={LINK}
+        >
+          Edit GSLB settings
         </button>
       ) : null}
       {canManage ? (

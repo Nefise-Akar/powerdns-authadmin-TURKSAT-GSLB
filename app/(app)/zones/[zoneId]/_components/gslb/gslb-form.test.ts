@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LuaGslbRecordView, LuaGslbSettings } from "@/lib/lua-gslb/types";
+import type { LuaGslbSettings } from "@/lib/lua-gslb/types";
 import {
   checkDraft,
   configFromDraft,
@@ -8,7 +8,6 @@ import {
   errorsByField,
   newDraft,
   ownerNameOf,
-  retryRequest,
   type GslbDraft,
 } from "./gslb-form";
 
@@ -144,35 +143,5 @@ describe("droppedByDraft", () => {
   it("names the families that would stop answering, once there are addresses", () => {
     expect(droppedByDraft(["A", "AAAA"], draft())).toEqual(["AAAA"]);
     expect(droppedByDraft(["A"], draft({ groups: [""] }))).toEqual([]);
-  });
-});
-
-describe("retryRequest", () => {
-  const record: LuaGslbRecordView = {
-    name: NAME,
-    state: "enabling",
-    ttl: 60,
-    config: stored.config,
-    snapshot: [],
-  };
-
-  it("repeats an unconfirmed switch-on with POST", () => {
-    expect(retryRequest(record)).toEqual({
-      method: "POST",
-      body: { name: NAME, ttl: 60, config: stored.config },
-    });
-  });
-
-  it("repeats an unconfirmed update with the pending settings", () => {
-    const pending = { ttl: 90, config: { ...stored.config, selector: "all" as const } };
-    expect(retryRequest({ ...record, state: "updating", pending })).toEqual({
-      method: "PATCH",
-      body: { name: NAME, ...pending },
-    });
-  });
-
-  it("has nothing to repeat for a switch-off or an active record", () => {
-    expect(retryRequest({ ...record, state: "disabling" })).toBeNull();
-    expect(retryRequest({ ...record, state: "active" })).toBeNull();
   });
 });
