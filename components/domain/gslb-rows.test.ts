@@ -117,13 +117,27 @@ describe("gslbLockReason", () => {
   const names = managedNames([record]);
 
   it("locks the GSLB row and the guarded types at the name", () => {
-    expect(gslbLockReason({ ...rows[0]!, gslb: record }, names)).toMatch("managed by GSLB");
-    expect(gslbLockReason(row("WWW.example.com.", "A", "x"), names)).toMatch("managed by GSLB");
+    expect(gslbLockReason("example.com.", { ...rows[0]!, gslb: record }, names)).toMatch(
+      "managed by GSLB",
+    );
+    expect(gslbLockReason("example.com.", row("WWW.example.com.", "A", "x"), names)).toMatch(
+      "managed by GSLB",
+    );
+  });
+
+  it("leaves the zone's own NS records editable at a managed apex", () => {
+    const apex = managedNames([{ ...record, name: "example.com." }]);
+    expect(gslbLockReason("Example.com.", row("example.com.", "NS", "ns1."), apex)).toBeNull();
+    expect(gslbLockReason("example.com.", row("example.com.", "A", "x"), apex)).toMatch("GSLB");
+    // An NS RRset anywhere else is a delegation, and stays locked.
+    expect(gslbLockReason("example.com.", row("www.example.com.", "NS", "ns1."), names)).toMatch(
+      "GSLB",
+    );
   });
 
   it("leaves other types and names editable", () => {
-    expect(gslbLockReason(row("www.example.com.", "TXT", "x"), names)).toBeNull();
-    expect(gslbLockReason(row("mail.example.com.", "A", "x"), names)).toBeNull();
+    expect(gslbLockReason("example.com.", row("www.example.com.", "TXT", "x"), names)).toBeNull();
+    expect(gslbLockReason("example.com.", row("mail.example.com.", "A", "x"), names)).toBeNull();
   });
 });
 

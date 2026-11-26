@@ -321,7 +321,8 @@ removes the panel's row and touches nothing in PowerDNS; use it when the zone or
 server is gone. The audit entry keeps the original records.
 
 While a name is managed, the record editor, MCP and DynDNS can't change its A,
-AAAA, CNAME, ALIAS, DNAME, NS or LUA records; the zone can't be deleted or turned
+AAAA, CNAME, ALIAS, DNAME, NS or LUA records (the zone's own apex NS records stay
+editable); the zone can't be deleted or turned
 into a mirror; and its server or group can't be deleted or regrouped. Cloning
 the zone copies the original records, not the LUA record.
 

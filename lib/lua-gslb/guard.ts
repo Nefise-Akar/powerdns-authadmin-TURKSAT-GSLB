@@ -26,6 +26,16 @@ export function isGuardedType(type: string): boolean {
   return GUARDED_TYPES.has(type.toUpperCase());
 }
 
+/**
+ * Whether editing `type` at a managed `name` is refused. The zone's own NS
+ * RRset is not: unlike a delegation it neither redirects nor shadows the apex's
+ * A/AAAA answers. (It still needs `record.update.apex-ns`.)
+ */
+export function isGuardedAt(zoneName: string, name: string, type: string): boolean {
+  const isApexNs = name === zoneName && type.toUpperCase() === "NS";
+  return isGuardedType(type) && !isApexNs;
+}
+
 export function managedByGslbMessage(name: string): string {
   return `${name} is managed by GSLB. Change it through GSLB, or switch GSLB off first.`;
 }
@@ -49,7 +59,7 @@ export function guardedChangeMessage(
 ): string | null {
   for (const change of changes) {
     const type = change.type.toUpperCase();
-    if (managedNames.includes(change.name) && isGuardedType(type)) {
+    if (managedNames.includes(change.name) && isGuardedAt(zoneName, change.name, type)) {
       return managedByGslbMessage(change.name);
     }
     const occludes = (type === "NS" && change.name !== zoneName) || type === "DNAME";

@@ -8,7 +8,7 @@
  */
 
 import { ineligibleReason, isLuaGslbZoneKind, familiesOf } from "@/lib/lua-gslb/eligibility";
-import { isGuardedType, managedByGslbMessage } from "@/lib/lua-gslb/guard";
+import { isGuardedAt, managedByGslbMessage } from "@/lib/lua-gslb/guard";
 import type {
   LuaGslbCapability,
   LuaGslbConfig,
@@ -120,12 +120,13 @@ export function managedNames(records: readonly LuaGslbRecordView[]): ReadonlySet
 
 /** Why a row cannot be edited or deleted as an ordinary record, or null. */
 export function gslbLockReason(
+  zoneName: string,
   row: WithGslb<{ name: string; type: string }>,
   names: ReadonlySet<string>,
 ): string | null {
   const name = row.name.toLowerCase();
-  if (row.gslb || (names.has(name) && isGuardedType(row.type))) return managedByGslbMessage(name);
-  return null;
+  const guarded = names.has(name) && isGuardedAt(zoneName.toLowerCase(), name, row.type);
+  return row.gslb || guarded ? managedByGslbMessage(name) : null;
 }
 
 /** Why no name in this zone can be switched on or changed, or null. */

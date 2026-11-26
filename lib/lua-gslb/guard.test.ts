@@ -42,6 +42,18 @@ describe("guardedChangeMessage", () => {
     expect(check(ZONE, "NS")).toBeNull();
   });
 
+  it("allows apex NS edits while GSLB is on at the apex, and nothing else it guards", () => {
+    const atApex = (type: string, kind: GuardedChange["kind"] = "upsert") =>
+      guardedChangeMessage(ZONE, [{ name: ZONE, type, kind }], [ZONE]);
+    for (const type of ["NS", "ns"]) {
+      expect(atApex(type)).toBeNull();
+      expect(atApex(type, "delete")).toBeNull();
+    }
+    for (const type of ["A", "AAAA", "LUA", "CNAME", "ALIAS", "DNAME"]) {
+      expect(atApex(type)).toMatch("managed by GSLB");
+    }
+  });
+
   it("finds the offending change in a batch", () => {
     expect(
       guardedChangeMessage(

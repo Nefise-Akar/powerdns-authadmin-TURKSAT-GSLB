@@ -396,7 +396,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
 
   /** Rows no ordinary edit may touch: GSLB's, and the apex NS without its permission. */
   const isLockedRow = (row: TableRow): boolean =>
-    gslbLockReason(row, managed) !== null || isApexNsLocked(row);
+    gslbLockReason(props.zoneName, row, managed) !== null || isApexNsLocked(row);
 
   const gslbRetry = useGslbRetry(props.zoneIdEncoded, props.serverSlug);
   const [gslbDialog, setGslbDialog] = useState<GslbDialogTarget | null>(null);
@@ -536,7 +536,7 @@ export function EditableRecordTable(props: EditableRecordTableProps) {
               />
             );
           }
-          const gslbReason = gslbLockReason(row, managed);
+          const gslbReason = gslbLockReason(props.zoneName, row, managed);
           if (gslbReason) return <LockedActions reason={gslbReason} />;
           if (isApexNsLocked(row)) {
             return (

@@ -148,6 +148,15 @@ describeDb("GSLB guards on other write paths", () => {
       expect(main.writes).toEqual([]);
     });
 
+    it("allows the apex NS while GSLB is on at the apex, not an apex address", async () => {
+      manage("server", ZONE);
+      const ns = await patch(upsert(ZONE, "NS", "ns2.example.net."));
+      expect(ns.status).toBe(200);
+      expect(main.writes.map((w) => w.method)).toEqual(["patchZone"]);
+      await expectManaged(await patch(upsert(ZONE, "A", "192.0.2.9")));
+      expect(main.writes).toHaveLength(1);
+    });
+
     it("allows other types at the name and other names", async () => {
       manage("server");
       expect((await patch(upsert(NAME, "TXT", '"ok"'))).status).toBe(200);
