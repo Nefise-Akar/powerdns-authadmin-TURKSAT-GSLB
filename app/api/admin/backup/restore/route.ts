@@ -26,7 +26,7 @@ import { getRequestContext } from "@/lib/client-ip";
 import { requireUser } from "@/lib/auth/require-user";
 import { requireCsrf } from "@/lib/auth/csrf";
 import { assertSettingsBackupAllowed } from "@/lib/auth/settings-lock";
-import { db } from "@/lib/db";
+import { db, type DbExecutor } from "@/lib/db";
 import { normalizeBackupRow } from "@/lib/db/backup-codec";
 import { serialSequenceResync } from "@/lib/db/sql-dialect";
 import {
@@ -35,6 +35,7 @@ import {
   authProviderSlugs,
   backendAdvisories,
   ldapProviders,
+  luaGslbRecords,
   oidcProviders,
   pdnsClusters,
   pdnsServers,
@@ -47,6 +48,7 @@ import {
   users,
   zoneGrants,
   zoneTemplates,
+  type NewLuaGslbRecordRow,
 } from "@/lib/db/schema";
 import { ForbiddenError, ValidationError } from "@/lib/errors";
 import { errorResponse } from "@/lib/http/error-response";
@@ -71,6 +73,7 @@ const TABLE_ORDER = [
   ["role_assignments", roleAssignments],
   ["pdns_clusters", pdnsClusters],
   ["pdns_servers", pdnsServers],
+  ["lua_gslb_records", luaGslbRecords],
   ["zone_grants", zoneGrants],
   ["zone_templates", zoneTemplates],
   ["oidc_providers", oidcProviders],
@@ -97,6 +100,29 @@ export interface RestoreTableCounts {
   skipped: number;
   /** Rows the database rejected; each one is logged. */
   failed: number;
+}
+
+/**
+ * A GSLB row carries the only copy of the records GSLB replaced, and it may
+ * point at a backend or user this database doesn't have. Each attempt runs in a
+ * savepoint so a rejected row can't abort the whole restore on Postgres, and a
+ * missing author alone doesn't lose the row.
+ */
+async function insertLuaGslbRow(tx: DbExecutor, row: Record<string, unknown>): Promise<unknown[]> {
+  const attempt = (values: Record<string, unknown>) =>
+    tx.transaction((savepoint) =>
+      savepoint
+        .insert(luaGslbRecords)
+        .values(values as NewLuaGslbRecordRow)
+        .onConflictDoNothing()
+        .returning(),
+    );
+  try {
+    return await attempt(row);
+  } catch (error) {
+    if (row["createdBy"] == null && row["updatedBy"] == null) throw error;
+    return attempt({ ...row, createdBy: null, updatedBy: null });
+  }
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -156,7 +182,10 @@ export async function POST(request: Request): Promise<Response> {
             // `.returning()` yields the inserted row, or nothing when the
             // conflict clause swallowed it - the only way to tell a real
             // insert from a no-op without a before/after count.
-            const written = await tx.insert(table).values(row).onConflictDoNothing().returning();
+            const written =
+              name === "lua_gslb_records"
+                ? await insertLuaGslbRow(tx, row)
+                : await tx.insert(table).values(row).onConflictDoNothing().returning();
             if (written.length > 0) inserted += 1;
           } catch (err) {
             failed += 1;

@@ -29,6 +29,7 @@ import {
   authProviderSlugs,
   backendAdvisories,
   ldapProviders,
+  luaGslbRecords,
   oidcProviders,
   pdnsClusters,
   pdnsServers,
@@ -74,6 +75,7 @@ export async function GET(): Promise<Response> {
       authProviderSlugsRows,
       zoneTemplatesRows,
       backendAdvisoriesRows,
+      luaGslbRecordsRows,
       auditLogRows,
     ] = await Promise.all([
       db.select().from(users),
@@ -97,6 +99,8 @@ export async function GET(): Promise<Response> {
       db.select().from(authProviderSlugs),
       db.select().from(zoneTemplates),
       db.select().from(backendAdvisories),
+      // ADR-0026: holds the only copy of the records GSLB replaced.
+      db.select().from(luaGslbRecords),
       // Audit log: last 10000 rows. Operators wanting a full audit dump
       // for compliance archival should use `pg_dump`/SQLite `.dump` on
       // the raw table; this endpoint is for app-state DR, not forensic
@@ -115,6 +119,7 @@ export async function GET(): Promise<Response> {
           "APP_SECRET_KEY and APP_ENCRYPTION_KEY are NOT included; they stay env-side.",
           "Encrypted columns are ciphertext - useless without APP_ENCRYPTION_KEY.",
           "Restore must run against an instance with the SAME APP_ENCRYPTION_KEY.",
+          "lua_gslb_records describes GSLB records in PowerDNS; restore changes no PowerDNS data.",
           "See RESTORE.md (downloadable separately) for the operator runbook.",
         ],
       },
@@ -135,6 +140,7 @@ export async function GET(): Promise<Response> {
         auth_provider_slugs: authProviderSlugsRows,
         zone_templates: zoneTemplatesRows,
         backend_advisories: backendAdvisoriesRows,
+        lua_gslb_records: luaGslbRecordsRows,
         audit_log: auditLogRows,
       },
     };
