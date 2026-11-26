@@ -3,9 +3,6 @@
  *
  * Canonicalizes one GSLB member address and rejects the ones that can never be a
  * service endpoint. Parsing is shared with the reverse-DNS and AAAA helpers.
- *
- * Not tested in the lab: HTTPS certificate verification and
- * `failOnIncompleteCheck` (neither is handled in this file).
  */
 
 import { expandIpv6, parseIpv4 } from "@/lib/dns/reverse-name";

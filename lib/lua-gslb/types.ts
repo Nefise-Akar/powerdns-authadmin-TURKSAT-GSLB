@@ -5,9 +5,8 @@
  * and the validation result. `validate.ts` enforces the limits; `generate.ts`
  * turns a configuration into record content.
  *
- * Not tested in the lab: HTTPS certificate verification and
- * `failOnIncompleteCheck`. See `README.md` for what the PowerDNS source says
- * about both.
+ * Not tested in the lab: HTTPS certificate verification. See `README.md` for what
+ * the PowerDNS source says about it.
  */
 
 export type LuaGslbScheme = "http" | "https";

@@ -1,7 +1,7 @@
 # ADR 0024 - PowerGSLB integration: per-record GSLB behind the panel
 
-- **Status:** Superseded - the PowerGSLB integration was removed on 2026-11-25 because PowerDNS Lua
-  records will replace it (their design is not part of this change).
+- **Status:** Superseded by ADR-0026 - the PowerGSLB integration was removed on 2026-11-25 and
+  PowerDNS Lua records replace it.
 - **Date:** 2026-10-14 (revised 2026-10-18: sister zones and service pools rejected; tear-down added)
 - **Deciders:** @nefise
 

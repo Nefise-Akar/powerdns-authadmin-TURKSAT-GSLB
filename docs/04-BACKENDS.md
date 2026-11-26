@@ -179,6 +179,128 @@ Group the hidden primary and its public nodes together so the group renders as
 > serves a request that doesn't name one. It has never constrained peer
 > selection inside a group.
 
+## GSLB with LUA records
+
+The panel can balance a name over a set of addresses with health checks, using
+PowerDNS's own [LUA records](https://doc.powerdns.com/authoritative/lua-records/).
+This release has the server side only (the API below); there is no UI yet. The
+design is [ADR-0026](./adr/0026-lua-record-gslb.md).
+
+Switching GSLB on replaces the name's A/AAAA records with one LUA record and
+keeps the originals. Switching it off writes them back, TTL and comments
+included. Both happen in a single PATCH.
+
+### Requirements
+
+Every PowerDNS daemon that serves the zone, **primaries and secondaries alike**,
+needs:
+
+- PowerDNS **5.1 or newer**;
+- `enable-lua-records=yes` (or the zone's `ENABLE-LUA-RECORDS` metadata);
+- `enable-lua-record-updates=yes`. A 5.1 secondary left at the default refuses
+  to take LUA records over AXFR too.
+
+The panel checks these live on every enabled member of the server's group that
+hosts the zone, and refuses to switch on or change a record otherwise.
+
+> **Secondaries the panel doesn't know about can't be checked.** LUA code is run
+> only by PowerDNS: another nameserver receiving the zone by AXFR can't answer
+> these names. Make sure every secondary is PowerDNS 5.1+ with both settings.
+
+### Before you switch a name on
+
+- **There can be a short window with no answer.** Until its first health check
+  completes, PowerDNS treats every address as down and applies `backupSelector`.
+  That happens at switch-on, after a change to the check, after a PowerDNS
+  restart, and when a name hasn't been queried for
+  `lua-health-checks-expire-delay` (one hour by default). With
+  `backupSelector='empty'` clients get an empty answer in that window, which
+  resolvers may cache. `backupSelector='all'` is the recommended choice.
+  `'empty'` together with `failOnIncompleteCheck` (SERVFAIL until the first check
+  completes) is a lab-verified alternative.
+- **HTTPS checks don't verify certificates.** An expired, self-signed or
+  wrong-name certificate does not mark an address down.
+- **Header values are not secret.** They are part of the record, so they show in
+  zone exports, AXFR, the audit log and backups.
+- When every address is down, `backupSelector` applies to the first group only.
+- With `minimumFailures` above 1, an address that was down from the start counts
+  as up until it has failed that many times.
+- Health checks come from each PowerDNS server; firewalls must allow them.
+- Don't use it in a signed zone served by presigned secondaries (see
+  [LUA and ALIAS records](#lua-and-alias-records)).
+- The Reverse DNS page no longer sees the addresses, so their PTRs can show as
+  orphans. Don't remove them from there.
+- Running several app replicas, set `REDIS_URL`: without it the zone lock only
+  covers one process.
+
+### API
+
+`/api/admin/pdns/zones/{zone}/gslb`. Changing anything needs `record.create`,
+`record.update` and `record.delete` on the zone; listing needs `zone.read` and
+`record.read`.
+
+| Method | Request                                                                      |
+| ------ | ---------------------------------------------------------------------------- |
+| GET    | `?serverSlug=`                                                               |
+| POST   | `{ serverSlug?, name, ttl?, config, expected?, allowFamilyDrop? }` switch on |
+| PATCH  | `{ serverSlug?, name, ttl?, config, allowFamilyDrop? }` change               |
+| DELETE | `?serverSlug=&name=&force=&forget=` switch off                               |
+
+TTL is 5-86400 seconds, 30 by default; a change without `ttl` keeps the current
+one.
+
+```sh
+curl -sS -X POST https://dns-admin.example.com/api/admin/pdns/zones/example.com./gslb \
+  -H "Authorization: Bearer $PAT" -H 'Content-Type: application/json' -d '{
+    "serverSlug": "primary-1",
+    "name": "www",
+    "config": {
+      "check": { "type": "http", "scheme": "https", "path": "/health", "stringMatch": "ok" },
+      "groups": [["192.0.2.10", "192.0.2.11"], ["198.51.100.10"]],
+      "selector": "all",
+      "backupSelector": "all"
+    }
+  }'
+```
+
+An HTTP check without `host` uses the record's name. The first group is primary,
+the rest are backups. If the name answers A or AAAA today and the new settings
+have no address of that family, the request is refused unless
+`allowFamilyDrop` is `true`.
+
+Errors are `{ "error", "details": { "code" } }`:
+
+| Status | `code`               | Meaning                                                        |
+| ------ | -------------------- | -------------------------------------------------------------- |
+| 400    | `invalid_config`     | Bad settings; `details.errors` lists them.                     |
+| 400    | `pdns_rejected`      | PowerDNS refused the write.                                    |
+| 404    | `zone_not_found`     | The zone is not on the backend.                                |
+| 404    | `not_enabled`        | GSLB is not on for the name.                                   |
+| 409    | `already_enabled`    | GSLB is already on.                                            |
+| 409    | `not_eligible`       | The name can't use GSLB (below).                               |
+| 409    | `rrset_changed`      | The records differ from the `expected` hashes.                 |
+| 409    | `changed_outside`    | The records were changed outside GSLB.                         |
+| 409    | `family_drop`        | Needs `allowFamilyDrop`.                                       |
+| 409    | `server_unsupported` | A daemon misses a requirement.                                 |
+| 409    | `busy`               | Another change is running, or a switch is unconfirmed.         |
+| 502    | `pdns_state_unknown` | The switch was started and not confirmed. Retry or switch off. |
+
+**Eligible names:** in a Native or Master zone, including the apex and names that
+also hold MX, TXT, SRV or CAA records. Not wildcards, names with a CNAME, ALIAS
+or an existing LUA record, names at or below a delegation or below a DNAME, or
+names that a more specific zone on the same server answers.
+
+**When something goes wrong:** a 502 leaves the row in an intermediate state
+with the original records saved. Repeat the request, or switch off. `force=true`
+writes the originals back over records changed outside GSLB. `forget=true` only
+removes the panel's row and touches nothing in PowerDNS; use it when the zone or
+server is gone. The audit entry keeps the original records.
+
+While a name is managed, the record editor, MCP and DynDNS can't change its A,
+AAAA, CNAME, ALIAS, DNAME, NS or LUA records; the zone can't be deleted or turned
+into a mirror; and its server or group can't be deleted or regrouped. Cloning
+the zone copies the original records, not the LUA record.
+
 ## DNSSEC, TSIG, autoprimaries
 
 Once a backend is connected, manage these from the zone and admin UIs (gated by

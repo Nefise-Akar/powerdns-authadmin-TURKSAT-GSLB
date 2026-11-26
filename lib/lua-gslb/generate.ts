@@ -6,9 +6,8 @@
  * The text is write-only. PowerDNS may normalize what it stores, so nothing
  * parses or compares it.
  *
- * Not tested in the lab: HTTPS certificate verification and
- * `failOnIncompleteCheck`. The PowerDNS 5.1.5 source shows HTTPS checks do not
- * verify certificates; see `README.md`.
+ * Not tested in the lab: HTTPS certificate verification. The PowerDNS 5.1.5
+ * source shows HTTPS checks do not verify certificates; see `README.md`.
  *
  * @see https://doc.powerdns.com/authoritative/lua-records/functions.html
  */

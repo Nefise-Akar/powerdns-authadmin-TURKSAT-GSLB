@@ -805,6 +805,23 @@ the audit trail behave identically whichever door the user came through.
   `app/api/admin/pdns/zones/search/route.ts`, `app/api/admin/pdns/zones/[zoneId]/records/route.ts`,
   `app/api/admin/pdns/zones/[zoneId]/sync/route.ts`.
 
+### 4.10 GSLB with LUA records
+
+- **What.** A name's A/AAAA records are replaced by one PowerDNS LUA RRset that
+  health-checks its addresses (TCP port or HTTP/HTTPS URL) and answers from the
+  first priority group that is up. The original records are stored and written
+  back on switch-off; each switch is one PATCH. Server side only: there is no UI
+  yet. Needs PowerDNS 5.1+ with LUA records and LUA record updates enabled on
+  every daemon serving the zone. Managed names are protected from the other write
+  paths, and rows are included in backups.
+- **Where.** `lib/lua-gslb/`, `app/api/admin/pdns/zones/[zoneId]/gslb/`,
+  `lib/db/repositories/lua-gslb-records.ts`. Audit: `lua-gslb.enable`, `.update`,
+  `.disable`, `.forget`, plus the usual `record.*` rows.
+- **How.** `record.create`, `record.update` and `record.delete` on the zone. API,
+  requirements and caveats:
+  [Connecting PowerDNS backends](./04-BACKENDS.md#gslb-with-lua-records). Design:
+  [ADR-0026](./adr/0026-lua-record-gslb.md).
+
 ## 5. DNSSEC
 
 - **What.** Zone-level **Enable / Disable DNSSEC** and **Rectify**, plus cryptokey create /

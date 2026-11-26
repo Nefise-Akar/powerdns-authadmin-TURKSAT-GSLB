@@ -39,9 +39,19 @@ From the source, not run:
 - `ifurlup` follows redirects and requires a final status of 200.
 - `backupSelector='empty'` is not known to 5.0, which treats it as `random`.
 
+### Verified in the lab (PowerDNS 5.1.5)
+
+- Nested address lists, `selector`, `backupSelector`, `stringmatch`, `useragent`,
+  `headers`, and A and AAAA as two rows of one RRset.
+- `backupSelector='empty'` together with `failOnIncompleteCheck='true'`.
+- One PATCH with `DELETE A` + `REPLACE LUA`, and the reverse with `DELETE LUA` +
+  `REPLACE A`. The DELETE entries carry only name, type and changetype.
+- AXFR of a 340-character LUA record to a 5.1.5 secondary, which then answered
+  the same.
+
 ### Limits worth knowing
 
-- Each row is a single quoted string. The PowerDNS documentation warns that a
-  string longer than 255 bytes can be split in the wrong place on a secondary
-  that receives the zone by AXFR. The largest configuration here is several
-  thousand bytes.
+- Each row is a single quoted string, and the largest configuration is several
+  thousand bytes. The PowerDNS documentation warns that a string longer than 255
+  bytes can be split in the wrong place on a secondary that receives the zone by
+  AXFR. 340 characters transferred correctly; longer records have not been tried.

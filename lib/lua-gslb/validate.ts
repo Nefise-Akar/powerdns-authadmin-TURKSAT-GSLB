@@ -11,8 +11,7 @@
  * Dependency-free apart from Zod and pure helpers (no "server-only") so a form
  * can share it.
  *
- * Not tested in the lab: HTTPS certificate verification and
- * `failOnIncompleteCheck`.
+ * Not tested in the lab: HTTPS certificate verification.
  */
 
 import { z } from "zod";

@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+**Schema change:** migration 0018 adds the `lua_gslb_records` table; it runs at
+boot.
+
+### Added
+
+- **GSLB with PowerDNS LUA records (server side, no UI yet).**
+  `/api/admin/pdns/zones/{zone}/gslb` switches a name's A/AAAA records to a
+  health-checked LUA record and back, restoring the originals. Needs PowerDNS
+  5.1+ with `enable-lua-records` and `enable-lua-record-updates=yes` on every
+  daemon serving the zone. Read the
+  [caveats](./docs/04-BACKENDS.md#gslb-with-lua-records) before using it.
+- GSLB rows are part of the app backup and restore.
+
+### Changed
+
+- While GSLB manages a name, the record editor, MCP and DynDNS refuse changes to
+  its address records; deleting the zone or turning it into a mirror, and
+  deleting or regrouping its server, are refused too. Cloning a zone copies the
+  original records of managed names.
+
 ## [1.11.0] - 2026-10-22
 
 Adds PowerDNS Authoritative 5.1 to the supported versions. **No schema change, no migration.**
