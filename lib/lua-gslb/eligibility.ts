@@ -94,3 +94,11 @@ export function droppedFamilies(
   const offered = new Set(next.map((address) => (address.includes(":") ? "AAAA" : "A")));
   return (["A", "AAAA"] as const).filter((type) => current.includes(type) && !offered.has(type));
 }
+
+/** The address families a configuration answers. */
+export function familiesOf(config: { groups: readonly string[][] }): Array<"A" | "AAAA"> {
+  const types = new Set(
+    config.groups.flat().map((address) => (address.includes(":") ? "AAAA" : "A")),
+  );
+  return (["A", "AAAA"] as const).filter((type) => types.has(type));
+}

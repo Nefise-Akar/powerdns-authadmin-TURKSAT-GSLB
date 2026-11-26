@@ -24,7 +24,7 @@ import { PdnsError, PdnsUpstreamError } from "@/lib/pdns/errors";
 import { rrsetHash } from "@/lib/pdns/rrset-hash";
 import { deleteRRset, replaceRRset, type RRsetPatch } from "@/lib/pdns/rrsets";
 import { isReadOnlyZoneKind } from "@/lib/pdns/writable-kind";
-import { droppedFamilies, ineligibleReason } from "./eligibility";
+import { droppedFamilies, familiesOf, ineligibleReason } from "./eligibility";
 import { generateLuaGslbContents } from "./generate";
 import {
   addressRRsetsAt,
@@ -35,16 +35,8 @@ import {
   snapshotOf,
   type ZoneRRset,
 } from "./rrsets";
-import {
-  LUA_GSLB_DEFAULT_TTL,
-  LUA_GSLB_MAX_TTL,
-  LUA_GSLB_MIN_TTL,
-  type LuaGslbError,
-  type LuaGslbRecordState,
-  type LuaGslbSettings,
-  type LuaGslbSnapshotRRset,
-} from "./types";
-import { validateLuaGslbConfig } from "./validate";
+import { prepareLuaGslbSettings } from "./settings";
+import type { LuaGslbRecordState, LuaGslbSettings, LuaGslbSnapshotRRset } from "./types";
 
 export interface LuaGslbStoredRecord {
   id: string;
@@ -123,67 +115,6 @@ export interface LuaGslbWriteRequest {
   expected?: ReadonlyArray<{ type: string; hash: string }>;
 }
 
-const PATH_HOST = "check.host";
-
-function invalid(errors: LuaGslbError[]): LuaGslbSwitchError {
-  return new LuaGslbSwitchError("invalid_config", 400, "Invalid GSLB settings.", { errors });
-}
-
-/**
- * Validate and normalize the requested settings. An HTTP check without a host
- * uses the record's name (without the trailing dot).
- *
- * @throws {LuaGslbSwitchError} `invalid_config` with the validation errors.
- */
-export function prepareLuaGslbSettings(request: {
-  name: string;
-  ttl?: number;
-  config: unknown;
-}): LuaGslbSettings {
-  const ttl = request.ttl ?? LUA_GSLB_DEFAULT_TTL;
-  if (!Number.isInteger(ttl) || ttl < LUA_GSLB_MIN_TTL || ttl > LUA_GSLB_MAX_TTL) {
-    throw invalid([
-      {
-        path: "ttl",
-        code: "out_of_range",
-        message: `TTL must be ${LUA_GSLB_MIN_TTL}-${LUA_GSLB_MAX_TTL} seconds.`,
-      },
-    ]);
-  }
-
-  const { config, defaultedHost } = withDefaultHost(request.config, request.name);
-  const result = validateLuaGslbConfig(config);
-  if (!result.ok) {
-    throw invalid(
-      result.errors.map((error) =>
-        defaultedHost && error.path === PATH_HOST
-          ? { ...error, message: "The record name can't be used as the HTTP host; give one." }
-          : error,
-      ),
-    );
-  }
-  return { ttl, config: result.config };
-}
-
-function withDefaultHost(
-  config: unknown,
-  name: string,
-): { config: unknown; defaultedHost: boolean } {
-  if (typeof config !== "object" || config === null || !("check" in config)) {
-    return { config, defaultedHost: false };
-  }
-  const check = config.check;
-  if (typeof check !== "object" || check === null || !("type" in check) || check.type !== "http") {
-    return { config, defaultedHost: false };
-  }
-  const host = "host" in check ? check.host : undefined;
-  if (host !== undefined && host !== "") return { config, defaultedHost: false };
-  return {
-    config: { ...config, check: { ...check, host: name.replace(/\.$/, "") } },
-    defaultedHost: true,
-  };
-}
-
 function luaPatch(
   name: string,
   settings: LuaGslbSettings,
@@ -216,10 +147,6 @@ function assertNoFamilyDrop(
       { families: dropped },
     );
   }
-}
-
-function familiesOf(settings: LuaGslbSettings): Array<"A" | "AAAA"> {
-  return settings.config.groups.flat().map((address) => (address.includes(":") ? "AAAA" : "A"));
 }
 
 function assertSeenByOperator(
@@ -432,7 +359,7 @@ export async function updateLuaGslb(
     assertEligible(ports, name, zone, await ports.zone.hostedZoneNames(), true);
     // An unconfirmed update may already be live, so both versions count.
     assertNoFamilyDrop(
-      [row.settings, row.pendingSettings].flatMap((s) => (s ? familiesOf(s) : [])),
+      [row.settings, row.pendingSettings].flatMap((s) => (s ? familiesOf(s.config) : [])),
       settings,
       request.allowFamilyDrop,
     );

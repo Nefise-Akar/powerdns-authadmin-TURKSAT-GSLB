@@ -14,6 +14,8 @@
  * Not tested in the lab: HTTPS certificate verification.
  */
 
+// Must come first: it configures Zod before the schemas below are built.
+import "./zod-jitless";
 import { z } from "zod";
 import { parseMemberAddress } from "./address";
 import type { LuaGslbError, LuaGslbErrorCode, LuaGslbValidationResult } from "./types";

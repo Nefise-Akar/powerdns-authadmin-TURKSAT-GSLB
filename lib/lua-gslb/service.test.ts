@@ -12,7 +12,6 @@ import type { ZoneRRset } from "./rrsets";
 import {
   disableLuaGslb,
   enableLuaGslb,
-  prepareLuaGslbSettings,
   updateLuaGslb,
   type LuaGslbPorts,
   type LuaGslbStoredRecord,
@@ -181,42 +180,6 @@ function addresses(zone: ZoneRRset[]) {
     .filter((rr) => rr.type === "A" || rr.type === "AAAA")
     .sort((a, b) => a.type.localeCompare(b.type));
 }
-
-describe("prepareLuaGslbSettings", () => {
-  const http = { ...config, check: { type: "http", scheme: "http", path: "/" } };
-
-  it("defaults the TTL to 30 and the HTTP host to the record name", () => {
-    const settings = prepareLuaGslbSettings({ name: NAME, config: http });
-    expect(settings.ttl).toBe(30);
-    expect(settings.config.check).toMatchObject({ host: "www.example.com" });
-  });
-
-  it("keeps a host that is given", () => {
-    const check = { ...http.check, host: "other.example" };
-    const settings = prepareLuaGslbSettings({ name: NAME, config: { ...http, check } });
-    expect(settings.config.check).toMatchObject({ host: "other.example" });
-  });
-
-  it.each([5, 86_400])("accepts TTL %i", (ttl) => {
-    expect(prepareLuaGslbSettings({ name: NAME, ttl, config }).ttl).toBe(ttl);
-  });
-
-  it.each([4, 86_401, 30.5])("rejects TTL %f", (ttl) => {
-    expect(() => prepareLuaGslbSettings({ name: NAME, ttl, config })).toThrow(LuaGslbSwitchError);
-  });
-
-  it("asks for a host when the record name cannot be one", () => {
-    expect.assertions(1);
-    try {
-      prepareLuaGslbSettings({ name: "_svc.example.com.", config: http });
-    } catch (error) {
-      expect((error as LuaGslbSwitchError).details).toMatchObject({
-        code: "invalid_config",
-        errors: [{ path: "check.host", message: expect.stringContaining("give one") as string }],
-      });
-    }
-  });
-});
 
 describe("enableLuaGslb", () => {
   it("commits the snapshot before one PATCH that swaps A/AAAA for LUA", async () => {

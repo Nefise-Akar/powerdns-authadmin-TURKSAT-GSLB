@@ -18,19 +18,14 @@ import { z, ZodError } from "zod";
 import { getRequestContext } from "@/lib/client-ip";
 import { listLuaGslbRecordsForZone } from "@/lib/db/repositories/lua-gslb-records";
 import { horizonScopeFor } from "@/lib/db/repositories/zone-horizons";
-import type { LuaGslbRecordRow } from "@/lib/db/schema";
 import { LuaGslbSwitchError } from "@/lib/errors";
 import { errorResponse } from "@/lib/http/error-response";
 import { logger } from "@/lib/logger";
-import {
-  disableLuaGslb,
-  enableLuaGslb,
-  updateLuaGslb,
-  type LuaGslbStoredRecord,
-} from "@/lib/lua-gslb/service";
+import { disableLuaGslb, enableLuaGslb, updateLuaGslb } from "@/lib/lua-gslb/service";
 import { normalizeName } from "../rrsets/_shared";
 import { resolveGslbContext, type GslbRouteContext } from "./_context";
-import { cachedGslbCapability, luaGslbPorts } from "./_ports";
+import { luaGslbPorts } from "./_ports";
+import { cachedGslbCapability, presentGslbRecord as present } from "./_view";
 
 interface RouteContext {
   params: Promise<{ zoneId: string }>;
@@ -88,17 +83,6 @@ function fail(error: unknown, context: string): Response {
     );
   }
   return errorResponse(error, context);
-}
-
-function present(record: LuaGslbStoredRecord | LuaGslbRecordRow) {
-  return {
-    name: record.name,
-    state: record.state,
-    ttl: record.settings.ttl,
-    config: record.settings.config,
-    ...(record.pendingSettings ? { pending: record.pendingSettings } : {}),
-    snapshot: record.snapshot.map(({ type, ttl, records }) => ({ type, ttl, records })),
-  };
 }
 
 async function requestPorts(context: GslbRouteContext) {

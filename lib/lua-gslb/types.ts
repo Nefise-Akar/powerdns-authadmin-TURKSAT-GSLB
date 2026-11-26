@@ -121,3 +121,21 @@ export type LuaGslbFailureCode =
   | "managed_by_gslb"
   | "busy"
   | "pdns_state_unknown";
+
+/** A managed name as the GSLB API and the zone page present it. */
+export interface LuaGslbRecordView {
+  /** Canonical owner name. */
+  name: string;
+  state: LuaGslbRecordState;
+  ttl: number;
+  config: LuaGslbConfig;
+  /** Settings of an update PowerDNS has not confirmed. */
+  pending?: LuaGslbSettings;
+  snapshot: Array<Pick<LuaGslbSnapshotRRset, "type" | "ttl" | "records">>;
+}
+
+/** Whether a backend can take GSLB records, as far as its last probe knows. */
+export interface LuaGslbCapability {
+  available: boolean;
+  reason: string | null;
+}

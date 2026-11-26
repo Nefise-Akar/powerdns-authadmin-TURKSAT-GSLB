@@ -17,14 +17,13 @@ import {
   insertLuaGslbRecord,
   updateLuaGslbRecord,
 } from "@/lib/db/repositories/lua-gslb-records";
-import { listAllServersForCluster } from "@/lib/db/repositories/pdns-clusters";
 import { horizonScopeFor } from "@/lib/db/repositories/zone-horizons";
 import type { PdnsServer } from "@/lib/db/schema";
 import { canonicalZoneName } from "@/lib/dns/zone-name";
 import { ForbiddenError, LuaGslbSwitchError, ValidationError } from "@/lib/errors";
 import { redact } from "@/lib/errors/redact";
 import { logger } from "@/lib/logger";
-import { daemonProblem, isSupportedLuaGslbVersion } from "@/lib/lua-gslb/capability";
+import { daemonProblem } from "@/lib/lua-gslb/capability";
 import { withLuaGslbZoneLock } from "@/lib/lua-gslb/lock";
 import type {
   LuaGslbPorts,
@@ -49,15 +48,9 @@ import { scheduleImmediatePoll } from "@/lib/realtime/zone-poller";
 import { newSystemRequestId, withRequestId } from "@/lib/request-context";
 import { normalizeRRsetForAudit } from "../rrsets/_shared";
 import type { GslbRouteContext } from "./_context";
+import { servingMembers } from "./_view";
 
 type RequestInfo = AppendAuditInput["request"];
-
-/** Every enabled server that may serve this zone: the whole group, or just the one. */
-async function servingMembers(server: PdnsServer): Promise<PdnsServer[]> {
-  if (!server.clusterId) return [server];
-  const members = await listAllServersForCluster(server.clusterId);
-  return members.filter((member) => member.disabledAt === null);
-}
 
 function unsupported(message: string): LuaGslbSwitchError {
   return new LuaGslbSwitchError("server_unsupported", 409, message);
@@ -112,30 +105,6 @@ async function assertDaemonCapable(
     }
     throw error;
   }
-}
-
-/**
- * Cheap answer for the list view, from the last probe of each member. Writes
- * repeat the check live.
- */
-export async function cachedGslbCapability(
-  server: PdnsServer,
-): Promise<{ available: boolean; reason: string | null }> {
-  const no = (reason: string) => ({ available: false, reason });
-  if (server.writeMode === "read_only") return no(`${server.slug} is marked read-only.`);
-  for (const member of await servingMembers(server)) {
-    const version = member.versionCache?.version;
-    if (!version) return no(`${member.slug} has not been probed yet.`);
-    if (!isSupportedLuaGslbVersion(version)) {
-      return no(`GSLB needs PowerDNS 5.1 or newer; ${member.slug} runs ${version}.`);
-    }
-    if (member.capabilities?.luaRecordUpdates === false) {
-      return no(
-        `${member.slug} does not allow LUA record updates; set enable-lua-record-updates=yes.`,
-      );
-    }
-  }
-  return { available: true, reason: null };
 }
 
 function storePort(context: GslbRouteContext, request: RequestInfo): LuaGslbStorePort {
