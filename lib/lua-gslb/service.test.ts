@@ -116,7 +116,7 @@ function harness(initial: ZoneRRset[] = [originalA, originalAaaa, txt]) {
       assertCanWrite: () => Promise.resolve(),
       assertCanRemove: () => Promise.resolve(),
       read: () =>
-        failures.read && sent.length > 0
+        failures.read && log.includes("patch")
           ? Promise.reject(new Error("unreachable"))
           : Promise.resolve({ kind, rrsets: copy(rrsets) }),
       hostedZoneNames: () => Promise.resolve([ZONE]),
@@ -425,6 +425,19 @@ describe("updateLuaGslb", () => {
     expect(h.row()!.pendingSettings).toBeNull();
   });
 
+  it("stays updating after a refusal if the zone cannot be re-read", async () => {
+    const h = await enabled();
+    h.failures.patch = "refused";
+    // The fake's read fails once a PATCH has been sent.
+    const patch = h.ports.zone.patch.bind(h.ports.zone);
+    h.ports.zone.patch = (patches) => {
+      h.failures.read = true;
+      return patch(patches);
+    };
+    expect(await codeOf(updateLuaGslb(h.ports, next))).toBe("pdns_state_unknown");
+    expect(h.row()).toMatchObject({ state: "updating" });
+  });
+
   it("stays updating on an unknown outcome and can be repeated", async () => {
     const h = await enabled();
     h.failures.patch = "applied-then-lost";
@@ -541,6 +554,13 @@ describe("disableLuaGslb", () => {
     h.failures.remove = false;
     await expect(disableLuaGslb(h.ports, off)).resolves.toEqual({ restored: false });
     expect(h.row()).toBeUndefined();
+  });
+
+  it("asks to finish an unconfirmed switch-off before switching on", async () => {
+    const h = await enabled();
+    h.failures.patch = "lost";
+    await codeOf(disableLuaGslb(h.ports, off));
+    expect(await codeOf(enableLuaGslb(h.ports, request))).toBe("busy");
   });
 
   it("switches off an unconfirmed switch-on without writing", async () => {

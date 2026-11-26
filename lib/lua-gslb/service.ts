@@ -335,6 +335,13 @@ export async function enableLuaGslb(
   const settings = prepareLuaGslbSettings(request);
   return ports.lock(async () => {
     const existing = await ports.store.find(name);
+    if (existing?.state === "disabling") {
+      throw new LuaGslbSwitchError(
+        "busy",
+        409,
+        "Switching GSLB off was not confirmed. Switch it off again first.",
+      );
+    }
     if (existing && existing.state !== "enabling") {
       throw new LuaGslbSwitchError("already_enabled", 409, "GSLB is already on for this name.");
     }
@@ -436,8 +443,14 @@ export async function updateLuaGslb(
     try {
       await ports.zone.patch(patches);
     } catch (error) {
-      // LUA is present before and after, so a re-read cannot settle an ambiguous failure.
-      if (!isDefiniteRefusal(error)) throw unconfirmed();
+      // LUA is present before and after, so a re-read cannot settle an ambiguous
+      // failure. A refusal is trusted only if the name's types are unchanged.
+      const after = await tryRead(ports);
+      const unchanged =
+        after !== null &&
+        hasTypeAt(after.rrsets, name, "LUA") === hasTypeAt(zone.rrsets, name, "LUA") &&
+        addressRRsetsAt(after.rrsets, name).length === 0;
+      if (!isDefiniteRefusal(error) || !unchanged) throw unconfirmed();
       await ports.store.save(row.id, {
         state: row.state,
         pendingSettings: row.pendingSettings,

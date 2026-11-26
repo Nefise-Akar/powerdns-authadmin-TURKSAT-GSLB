@@ -1,7 +1,7 @@
 ## lib/lua-gslb
 
-GSLB built on PowerDNS's own LUA records (ADR-0026). Nothing here touches the
-database or the network: the switch takes both as ports.
+GSLB built on PowerDNS's own LUA records (ADR-0026). The switch takes the
+database and PowerDNS as ports; only `lock.ts` reaches out (to Redis, if set).
 
 - `types.ts` - the configuration, stored-record and error shapes.
 - `validate.ts` - `validateLuaGslbConfig`, the only way untrusted input becomes a
